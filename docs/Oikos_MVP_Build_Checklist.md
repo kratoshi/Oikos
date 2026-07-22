@@ -102,11 +102,13 @@ Companion checklist for [Oikos_MVP_Build_Plan.md](./Oikos_MVP_Build_Plan.md). Th
 
 ### Frontend
 
-- [ ] **Frontend 1.1 — Login flow**
-  - [ ] Implement login, session persistence, refresh, and logout.
-  - [ ] Redirect unauthenticated users from protected routes.
-  - [ ] Keep `/first-timer-intake` and `/accept-invite` accessible without authentication.
-  - [ ] Display inline authentication errors without redirecting.
+- [x] **Frontend 1.1 — Login flow**
+  - [x] Implement login, `localStorage` session persistence, refresh/retry, expired-session cleanup, and logout.
+  - [x] Record and mitigate the accepted MVP security tradeoff of storing JWTs in `localStorage`.
+  - [x] Redirect unauthenticated users from protected routes.
+  - [x] Keep `/first-timer-intake` and `/accept-invite` accessible without authentication.
+  - [x] Display inline authentication errors without redirecting.
+  - [x] Test valid and invalid login, persistence/restoration, refresh success/failure, public/protected routes, and logout behavior.
 
 - [ ] **Frontend 1.2 — Role-based application shell**
   - [ ] Implement the shared navigation and header layout.

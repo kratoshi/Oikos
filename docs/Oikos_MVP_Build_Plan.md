@@ -146,7 +146,8 @@ Nothing product-related gets built until this phase is green. This phase exists 
 ### Frontend chunk 1.1 — Login flow
 **Work:**
 - Login page wired to `/api/auth/login/`
-- Token storage strategy (in-memory + refresh via httpOnly-cookie-style pattern, or localStorage if simpler for MVP — flag security tradeoff)
+- Store the JWT access and refresh tokens in `localStorage` for the MVP, attach the access token through the shared API client, and refresh/retry once after an authenticated request returns 401
+- Treat `localStorage` token exposure as an accepted MVP security tradeoff: avoid rendering unsanitized HTML or introducing untrusted scripts, clear both tokens whenever refresh fails or the user logs out, and revisit an httpOnly-cookie session design before a higher-risk production rollout
 - Auth context/provider wrapping the app; redirect unauthenticated users to `/login`
 - Explicitly exempt the public usher intake (`/first-timer-intake`) and invitation acceptance (`/accept-invite`) routes from the authentication redirect
 
@@ -156,6 +157,7 @@ Nothing product-related gets built until this phase is green. This phase exists 
 - Refreshing the page preserves session (until token expiry)
 - Logging out clears session and redirects to `/login`
 - An unauthenticated visitor can open `/first-timer-intake` and `/accept-invite`; all protected application routes still redirect to `/login`
+- Frontend tests cover valid and invalid login, token persistence, session restoration, refresh/retry, refresh failure, protected/public routing, and logout
 
 **Gate:** ✅ Required before any authenticated page in Phase 2+ can be built.
 

@@ -1,4 +1,6 @@
-import { NavLink, Outlet } from "react-router-dom";
+import { NavLink, Outlet, useNavigate } from "react-router-dom";
+
+import { useAuth } from "../auth/AuthContext";
 
 const navLinkClass = ({ isActive }: { isActive: boolean }) =>
   `rounded-full px-4 py-2 text-sm font-semibold transition ${
@@ -8,6 +10,14 @@ const navLinkClass = ({ isActive }: { isActive: boolean }) =>
   }`;
 
 export function AppFrame() {
+  const { logout } = useAuth();
+  const navigate = useNavigate();
+
+  function handleLogout() {
+    logout();
+    navigate("/login", { replace: true });
+  }
+
   return (
     <div className="min-h-screen bg-stone-50 text-stone-950">
       <header className="border-b border-stone-200 bg-white/90 backdrop-blur">
@@ -28,9 +38,9 @@ export function AppFrame() {
             <NavLink to="/debug/health" className={navLinkClass}>
               System health
             </NavLink>
-            <NavLink to="/login" className={navLinkClass}>
-              Login
-            </NavLink>
+            <button type="button" onClick={handleLogout} className={navLinkClass({ isActive: false })}>
+              Log out
+            </button>
           </nav>
         </div>
       </header>
@@ -40,4 +50,3 @@ export function AppFrame() {
     </div>
   );
 }
-
