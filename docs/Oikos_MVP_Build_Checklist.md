@@ -77,7 +77,7 @@ Companion checklist for [Oikos_MVP_Build_Plan.md](./Oikos_MVP_Build_Plan.md). Th
   - [x] Enforce valid roles through choices, manager validation, and a database constraint.
   - [x] Keep the Oikos Admin role separate from Django staff/superuser privileges.
   - [x] Register role-aware user management in Django admin.
-  - [x] Add the idempotent, environment-driven initial Admin seed command and conditional container startup hook.
+  - [x] Add the idempotent, manually invoked initial Admin seed command with required username, email, and password CLI arguments.
   - [x] Make `seed_admin` the only supported Admin-creation path and disable direct account creation in Django admin.
   - [x] Keep accepted non-Admin accounts manageable in Django admin without allowing role promotion to Admin.
   - [x] Verify invalid roles, management-command-only Admin creation, privilege boundaries, and seed behavior with automated tests.

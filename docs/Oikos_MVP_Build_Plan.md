@@ -109,7 +109,7 @@ Nothing product-related gets built until this phase is green. This phase exists 
 - Use a custom user manager that requires email and role for ordinary users and assigns the `admin` role to superusers
 - Keep the Oikos `admin` business role separate from Django's `is_staff`/`is_superuser` privileges; only the seeded initial administrator receives all three automatically
 - Migration + customized Django admin registration for user search, display, filtering, and account maintenance; ordinary user onboarding does not bypass the invitation flow
-- Add the idempotent `seed_admin` command, driven by `OIKOS_ADMIN_USERNAME`, `OIKOS_ADMIN_EMAIL`, and `OIKOS_ADMIN_PASSWORD`; run it conditionally on container startup when credentials are configured
+- Add the idempotent, manually invoked `seed_admin` command with required `--username`, `--email`, and `--password` CLI arguments; do not read Admin credentials from environment variables or seed automatically during container startup
 - Make `seed_admin` the only supported Admin-creation path. Disable direct user creation in Django admin so all non-Admin accounts must complete the invitation flow; existing accepted accounts remain manageable there. Admin is not an allowed role in invitation/user-creation APIs or ordinary promotion workflows.
 
 **Acceptance criteria:**
