@@ -29,6 +29,9 @@ DEBUG = env("DEBUG")
 ALLOWED_HOSTS = env("ALLOWED_HOSTS")
 
 INSTALLED_APPS = [
+    # Keep accounts before django.contrib.auth so Oikos can deliberately override
+    # the built-in createsuperuser command with the seed_admin-only policy.
+    "accounts",
     "django.contrib.admin",
     "django.contrib.auth",
     "django.contrib.contenttypes",
@@ -37,7 +40,6 @@ INSTALLED_APPS = [
     "django.contrib.staticfiles",
     "corsheaders",
     "rest_framework",
-    "accounts",
     "firsttimers",
     "cellgroups",
     "followup",

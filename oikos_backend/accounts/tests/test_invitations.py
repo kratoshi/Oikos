@@ -498,6 +498,13 @@ class UserInvitationAPITests(APITestCase):
             ("mismatch-token", "mismatch@example.org", "new-name", "short", "other"),
             ("weak-token", "weak@example.org", "new-name", "12345678", "12345678"),
             (
+                "invalid-username-token",
+                "invalid-username@example.org",
+                "not valid",
+                self.password,
+                self.password,
+            ),
+            (
                 "username-token",
                 "username@example.org",
                 "already-used",

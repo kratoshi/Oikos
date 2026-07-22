@@ -2,6 +2,7 @@ from io import StringIO
 
 from django.contrib.auth import get_user_model
 from django.core.management import call_command
+from django.core.management import get_commands
 from django.core.management.base import CommandError
 from django.test import TestCase
 
@@ -95,3 +96,16 @@ class SeedAdminCommandTests(TestCase):
 
         with self.assertRaisesMessage(CommandError, "already exists"):
             call_command("seed_admin", **self.arguments)
+
+    def test_builtin_createsuperuser_command_is_disabled(self):
+        self.assertEqual(get_commands()["createsuperuser"], "accounts")
+
+        with self.assertRaisesMessage(CommandError, "Use seed_admin"):
+            call_command(
+                "createsuperuser",
+                username="another-admin",
+                email="another-admin@example.com",
+                interactive=False,
+            )
+
+        self.assertFalse(self.User.objects.filter(username="another-admin").exists())
