@@ -83,11 +83,12 @@ Companion checklist for [Oikos_MVP_Build_Plan.md](./Oikos_MVP_Build_Plan.md). Th
   - [x] Verify invalid roles, management-command-only Admin creation, privilege boundaries, and seed behavior with automated tests.
   - [x] Apply the initial custom-user migration successfully on clean SQLite and PostgreSQL databases.
 
-- [ ] **Backend 1.2 — JWT authentication API and permissions**
-  - [ ] Implement login, refresh, and current-user endpoints.
-  - [ ] Implement the shared role- and object-scoped permission classes.
-  - [ ] Verify valid login, invalid login, token refresh, and unauthenticated behavior.
-  - [ ] Verify permissions for Admin, Coordinator, Membership Lead, Area Leader, and Cell Leader.
+- [x] **Backend 1.2 — JWT authentication API and permissions**
+  - [x] Implement login, refresh, and current-user endpoints.
+  - [x] Implement the shared role-level permission classes.
+  - [x] Verify valid login, invalid login, token refresh, and unauthenticated behavior.
+  - [x] Verify permissions for Admin, Coordinator, Membership Lead, Area Leader, and Cell Leader.
+  - [x] Assign model-dependent permission classes to the Phase 3/4 chunks that own their required relationships and queryset scoping.
 
 - [ ] **Backend 1.3 — User invitation and onboarding API**
   - [ ] Implement `UserInvitation` with hashed single-use tokens, 7-day expiry, and pending/accepted/revoked/expired states.
@@ -180,6 +181,7 @@ Companion checklist for [Oikos_MVP_Build_Plan.md](./Oikos_MVP_Build_Plan.md). Th
   - [ ] Keep inactive members queryable and preserve their histories.
 
 - [ ] **Backend 3.2 — Cell Group and Member API**
+  - [ ] Implement and test `IsAreaLeaderForCell`, `IsLeaderForCell`, and `IsLeaderForAssignedFirstTimer` against the real relationships.
   - [ ] Implement cell-group create/list and role-scoped roster APIs.
   - [ ] Implement direct existing-member creation in every cell the requesting user personally leads.
   - [ ] Implement atomic first-timer assignment and stage transition.
@@ -227,6 +229,7 @@ Companion checklist for [Oikos_MVP_Build_Plan.md](./Oikos_MVP_Build_Plan.md). Th
 
 - [ ] **Backend 4.1 — Attendance model and API**
   - [ ] Implement `AttendanceRecord` and bulk attendance submission.
+  - [ ] Implement `CanViewFirstTimerCellActivity` against the linked first-timer member and cell relationships.
   - [ ] Implement retrieval by cell and meeting date.
   - [ ] Update existing records instead of creating duplicates.
   - [ ] Enforce submission permissions across all cells personally led by a Cell/Area Leader.

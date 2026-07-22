@@ -127,19 +127,19 @@ Nothing product-related gets built until this phase is green. This phase exists 
 **Work:**
 - Install `djangorestframework-simplejwt`
 - Endpoints: `POST /api/auth/login/`, `POST /api/auth/refresh/`, `GET /api/auth/me/`
-- Permission classes (custom DRF permissions used across all future endpoints):
+- Role-level permission classes (custom DRF permissions used across future endpoints):
   - `IsAdmin`
   - `IsCoordinatorOrAdmin`
   - `IsMembershipLeadOrAbove` — Membership Lead, Coordinator, Admin (used on First-Timer/Follow-Up endpoints in Phase 2)
-  - `IsAreaLeaderForCell` — true only if the requesting Area Leader is assigned to the specific cell in question
-  - `IsLeaderForCell` — true when the requesting Cell Leader or Area Leader is the assigned leader of the specific cell; supports multiple led cells
-  - `IsLeaderForAssignedFirstTimer` — read-only access to follow-up records for first-timers assigned to any cell the requesting user leads
-  - `CanViewFirstTimerCellActivity` — Admin/Coordinator, the relevant Cell/Area Leader, or a Membership Lead whose read-only response is limited to the first-timer's first four submitted post-assignment cell meetings
+- Implement model-dependent permissions with the models and querysets they protect rather than guessing future relationships in this chunk:
+  - `IsAreaLeaderForCell`, `IsLeaderForCell`, and `IsLeaderForAssignedFirstTimer` in Phase 3
+  - `CanViewFirstTimerCellActivity` with attendance in Phase 4; enforce the Membership Lead's four-meeting response cap in the cell-activity queryset/serializer, not in a permission predicate alone
 
 **Acceptance criteria:**
 - Valid login returns access + refresh token
 - `/api/auth/me/` returns correct user + role when authenticated, 401 when not
 - Invalid credentials return 400/401 with clear error message
+- The Admin, Coordinator, and Membership Lead role-permission matrix is enforced explicitly; Area Leaders, Cell Leaders, inactive users, and anonymous users do not gain elevated access
 
 **Gate:** ✅ Required before any protected endpoint in Phase 2+ can be built or tested.
 
@@ -310,6 +310,7 @@ This is the core value proposition of Oikos — build it carefully.
 
 ### Backend chunk 3.2 — Cell Group & Member API
 **Work:**
+- Implement `IsAreaLeaderForCell` and `IsLeaderForCell` against the real `CellGroup` relationships, plus `IsLeaderForAssignedFirstTimer` against the linked first-timer member relationship
 - `POST/GET /api/cellgroups/` — create/list (Admin/Coordinator only for create)
 - `GET /api/cellgroups/{id}/members/` — list members (Cell Leader sees all cells they lead; Area Leader sees all supervised cells; Admin/Coordinator see any)
 - `POST /api/cellgroups/{id}/members/` — Cell Leader adds an existing member by name/phone
@@ -389,6 +390,7 @@ This is the core value proposition of Oikos — build it carefully.
 ### Backend chunk 4.1 — Attendance model & API
 **Work:**
 - `AttendanceRecord` model: FK to `CellMember`, meeting_date, present (boolean), recorded_by
+- Implement the `CanViewFirstTimerCellActivity` access predicate against the real linked member/cell relationships; response-window enforcement remains in chunk 4.3
 - `POST /api/cellgroups/{id}/attendance/` — bulk submit attendance for a given meeting date (accepts a list of member IDs + present/absent)
 - `GET /api/cellgroups/{id}/attendance/?date=` — retrieve attendance for a specific date
 
@@ -422,6 +424,7 @@ This is the core value proposition of Oikos — build it carefully.
 - `POST /api/cellmembers/{id}/checkins/` — log a check-in (Coordinator/Admin or the Cell/Area Leader who personally leads that member's cell)
 - `GET /api/cellmembers/{id}/checkins/` — check-in history for that member
 - `GET /api/firsttimers/{id}/cell-activity/` — read-only attendance, status, and welfare check-in activity for the linked CellMember. Admin/Coordinator and the relevant Cell/Area Leader may access it within their normal scope; the Membership Lead response is capped at the first four submitted post-assignment meetings and never exposes later cell activity.
+- Enforce the Membership Lead's four-submitted-meeting window in the endpoint queryset/serializer after object permission succeeds; permission alone must never be treated as response filtering
 
 **Acceptance criteria:**
 - A check-in can be logged against any member regardless of current status — not restricted to At-Risk/Critical only, leaders may log a general welfare call too
