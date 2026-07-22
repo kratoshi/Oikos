@@ -38,6 +38,9 @@ services:
       ALLOWED_HOSTS: ${ALLOWED_HOSTS:-localhost,127.0.0.1,backend}
       CORS_ALLOWED_ORIGINS: ${CORS_ALLOWED_ORIGINS:-http://localhost:3000,http://localhost:5173}
       CSRF_TRUSTED_ORIGINS: ${CSRF_TRUSTED_ORIGINS:-http://localhost:3000,http://localhost:5173}
+      OIKOS_ADMIN_USERNAME: ${OIKOS_ADMIN_USERNAME:-}
+      OIKOS_ADMIN_EMAIL: ${OIKOS_ADMIN_EMAIL:-}
+      OIKOS_ADMIN_PASSWORD: ${OIKOS_ADMIN_PASSWORD:-}
     ports:
       - "${BACKEND_PORT:-8000}:8000"
     depends_on:

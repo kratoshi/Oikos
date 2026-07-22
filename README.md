@@ -37,6 +37,17 @@ uv run pytest
 
 When dependencies change, update and commit both `pyproject.toml` and `uv.lock`.
 
+Create the initial Oikos administrator by setting `OIKOS_ADMIN_USERNAME`,
+`OIKOS_ADMIN_EMAIL`, and `OIKOS_ADMIN_PASSWORD`, then running:
+
+```sh
+uv run python manage.py seed_admin
+```
+
+Docker runs this command automatically during startup when
+`OIKOS_ADMIN_PASSWORD` is configured. Repeated runs do not reset the existing
+administrator or create duplicates.
+
 ## Frontend development
 
 ```sh
