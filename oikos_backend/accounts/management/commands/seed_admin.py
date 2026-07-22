@@ -39,9 +39,10 @@ class Command(BaseCommand):
                 existing.role == UserRole.ADMIN
                 and existing.is_staff
                 and existing.is_superuser
+                and existing.email.casefold() == email.casefold()
             ):
                 raise CommandError(
-                    f"User {username!r} already exists but is not the seeded Oikos Admin."
+                    f"User {username!r} conflicts with the configured Oikos Admin."
                 )
             self.stdout.write(
                 self.style.WARNING(
@@ -53,6 +54,11 @@ class Command(BaseCommand):
         if User.objects.filter(email__iexact=email).exists():
             raise CommandError(f"Email address {email!r} is already in use.")
 
+        if User.objects.filter(role=UserRole.ADMIN).exists():
+            raise CommandError(
+                "An Oikos Admin already exists with different configured credentials."
+            )
+
         User.objects.create_superuser(
             username=username,
             email=email,
@@ -61,4 +67,3 @@ class Command(BaseCommand):
         self.stdout.write(
             self.style.SUCCESS(f"Created initial Oikos Admin {username!r}.")
         )
-

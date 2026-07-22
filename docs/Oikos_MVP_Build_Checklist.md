@@ -72,15 +72,15 @@ Companion checklist for [Oikos_MVP_Build_Plan.md](./Oikos_MVP_Build_Plan.md). Th
 
 ### Backend
 
-- [ ] **Backend 1.1 — User model and roles**
+- [x] **Backend 1.1 — User model and roles**
   - [x] Implement the custom user model with required unique email and all five defined roles.
   - [x] Enforce valid roles through choices, manager validation, and a database constraint.
   - [x] Keep the Oikos Admin role separate from Django staff/superuser privileges.
   - [x] Register role-aware user management in Django admin.
   - [x] Add the idempotent, environment-driven initial Admin seed command and conditional container startup hook.
-  - [ ] Make `seed_admin` the only supported Admin-creation path and disable direct account creation in Django admin.
-  - [ ] Keep accepted non-Admin accounts manageable in Django admin without allowing role promotion to Admin.
-  - [ ] Verify invalid roles, management-command-only Admin creation, privilege boundaries, and seed behavior with automated tests.
+  - [x] Make `seed_admin` the only supported Admin-creation path and disable direct account creation in Django admin.
+  - [x] Keep accepted non-Admin accounts manageable in Django admin without allowing role promotion to Admin.
+  - [x] Verify invalid roles, management-command-only Admin creation, privilege boundaries, and seed behavior with automated tests.
   - [x] Apply the initial custom-user migration successfully on clean SQLite and PostgreSQL databases.
 
 - [ ] **Backend 1.2 — JWT authentication API and permissions**

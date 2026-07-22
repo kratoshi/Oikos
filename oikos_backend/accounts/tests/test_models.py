@@ -10,8 +10,10 @@ class UserModelTests(TestCase):
     def setUp(self):
         self.User = get_user_model()
 
-    def test_all_defined_roles_can_be_created(self):
-        for index, role in enumerate(UserRole.values):
+    def test_all_non_admin_roles_can_be_created(self):
+        non_admin_roles = [role for role in UserRole.values if role != UserRole.ADMIN]
+
+        for index, role in enumerate(non_admin_roles):
             with self.subTest(role=role):
                 user = self.User.objects.create_user(
                     username=f"user-{index}",
@@ -23,6 +25,15 @@ class UserModelTests(TestCase):
                 self.assertEqual(user.role, role)
                 self.assertFalse(user.is_staff)
                 self.assertFalse(user.is_superuser)
+
+    def test_create_user_rejects_the_admin_role(self):
+        with self.assertRaisesMessage(ValueError, "seed_admin management command"):
+            self.User.objects.create_user(
+                username="ordinary-admin",
+                email="ordinary-admin@example.com",
+                password="ValidPass123!",
+                role=UserRole.ADMIN,
+            )
 
     def test_create_user_requires_a_role(self):
         with self.assertRaisesMessage(ValueError, "A role is required"):

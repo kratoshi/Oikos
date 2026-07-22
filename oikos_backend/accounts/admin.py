@@ -1,13 +1,12 @@
 from django.contrib import admin
 from django.contrib.auth.admin import UserAdmin
 
-from .forms import OikosUserChangeForm, OikosUserCreationForm
+from .forms import OikosUserChangeForm
 from .models import User
 
 
 @admin.register(User)
 class OikosUserAdmin(UserAdmin):
-    add_form = OikosUserCreationForm
     form = OikosUserChangeForm
     model = User
 
@@ -26,13 +25,8 @@ class OikosUserAdmin(UserAdmin):
     fieldsets = UserAdmin.fieldsets + (
         ("Oikos access", {"fields": ("role",)}),
     )
-    add_fieldsets = UserAdmin.add_fieldsets + (
-        (
-            "Profile and Oikos access",
-            {
-                "classes": ("wide",),
-                "fields": ("first_name", "last_name", "email", "role"),
-            },
-        ),
-    )
 
+    def has_add_permission(self, request):
+        # Normal accounts originate from invitation acceptance, while the initial
+        # Admin originates from seed_admin. Django admin is maintenance-only.
+        return False

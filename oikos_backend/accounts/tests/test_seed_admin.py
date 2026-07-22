@@ -74,7 +74,18 @@ class SeedAdminCommandTests(TestCase):
         )
 
         with patch.dict("os.environ", self.environment):
-            with self.assertRaisesMessage(CommandError, "is not the seeded Oikos Admin"):
+            with self.assertRaisesMessage(CommandError, "conflicts"):
+                call_command("seed_admin")
+
+    def test_command_rejects_same_admin_username_with_a_different_email(self):
+        self.User.objects.create_superuser(
+            username="initial-admin",
+            email="different-admin@example.com",
+            password="ValidPass123!",
+        )
+
+        with patch.dict("os.environ", self.environment):
+            with self.assertRaisesMessage(CommandError, "conflicts"):
                 call_command("seed_admin")
 
     def test_command_rejects_an_email_already_used_by_another_user(self):
@@ -89,3 +100,13 @@ class SeedAdminCommandTests(TestCase):
             with self.assertRaisesMessage(CommandError, "is already in use"):
                 call_command("seed_admin")
 
+    def test_command_rejects_a_second_admin_with_different_credentials(self):
+        self.User.objects.create_superuser(
+            username="existing-admin",
+            email="existing-admin@example.com",
+            password="ValidPass123!",
+        )
+
+        with patch.dict("os.environ", self.environment):
+            with self.assertRaisesMessage(CommandError, "already exists"):
+                call_command("seed_admin")

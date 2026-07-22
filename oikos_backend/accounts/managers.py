@@ -18,7 +18,12 @@ class UserManager(DjangoUserManager):
 
     def create_user(self, username, email=None, password=None, **extra_fields):
         self._validate_email(email)
-        self._validate_role(extra_fields.get("role"))
+        role = extra_fields.get("role")
+        self._validate_role(role)
+        if role == UserRole.ADMIN:
+            raise ValueError(
+                "Admin accounts must be created with the seed_admin management command."
+            )
         extra_fields.setdefault("is_staff", False)
         extra_fields.setdefault("is_superuser", False)
         return super().create_user(username, email, password, **extra_fields)
