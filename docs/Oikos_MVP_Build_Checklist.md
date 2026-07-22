@@ -90,14 +90,15 @@ Companion checklist for [Oikos_MVP_Build_Plan.md](./Oikos_MVP_Build_Plan.md). Th
   - [x] Verify permissions for Admin, Coordinator, Membership Lead, Area Leader, and Cell Leader.
   - [x] Assign model-dependent permission classes to the Phase 3/4 chunks that own their required relationships and queryset scoping.
 
-- [ ] **Backend 1.3 — User invitation and onboarding API**
-  - [ ] Implement `UserInvitation` with hashed single-use tokens, 7-day expiry, and pending/accepted/revoked/expired states.
-  - [ ] Implement scoped invitation create/list, resend, and revoke endpoints.
-  - [ ] Implement public token validation and invitation acceptance endpoints.
-  - [ ] Allow Admin to invite every non-Admin role and Coordinator to invite Area/Cell Leaders only.
-  - [ ] Reject every API attempt to create or invite an Admin, including forged role values.
-  - [ ] Send invitation email and create the active user only after valid acceptance/profile completion.
-  - [ ] Test permission matrices, duplicate email, token hashing/tampering/expiry/single use, resend, revocation, email delivery, and acceptance.
+- [x] **Backend 1.3 — User invitation and onboarding API**
+  - [x] Implement `UserInvitation` with hashed single-use tokens, 7-day expiry, and pending/accepted/revoked/expired states.
+  - [x] Implement scoped invitation create/list, resend, and revoke endpoints.
+  - [x] Implement public token validation and invitation acceptance endpoints.
+  - [x] Allow Admin to invite every non-Admin role and Coordinator to invite Area/Cell Leaders only.
+  - [x] Allow Coordinators to list, resend, and revoke every Area/Cell Leader invitation regardless of inviter, without exposing higher-role invitations.
+  - [x] Reject every API attempt to create or invite an Admin, including forged role values.
+  - [x] Send invitation email through Resend SMTP and create the active user only after valid acceptance/profile completion.
+  - [x] Test permission matrices, duplicate email, token hashing/tampering/expiry/single use, resend, revocation, email delivery, and acceptance.
 
 ### Frontend
 

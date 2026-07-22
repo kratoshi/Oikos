@@ -31,6 +31,9 @@ services:
   backend:
     build:
       context: ./oikos_backend
+    env_file:
+      - path: ./oikos_backend/.env
+        required: false
     environment:
       DJANGO_SETTINGS_MODULE: config.settings.prod
       SECRET_KEY: ${SECRET_KEY:-oikos-local-docker-secret-change-in-production}

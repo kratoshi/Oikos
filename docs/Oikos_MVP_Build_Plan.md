@@ -182,8 +182,9 @@ Nothing product-related gets built until this phase is green. This phase exists 
   - `GET /api/user-invitations/validate/?token=` — return only validity and invited email/role needed by the acceptance page
   - `POST /api/user-invitations/accept/` — accept a valid token and create the active user after profile/password completion
 - Role matrix: Admin can invite Coordinator, Membership Lead, Area Leader, or Cell Leader; Coordinator can invite Area Leader or Cell Leader only; no other role can invite users
+- Invitation scope: Admin can list, resend, and revoke every invitation. Coordinator can list, resend, and revoke every Area Leader or Cell Leader invitation regardless of who created it, but cannot see or manage Coordinator or Membership Lead invitations.
 - No general `POST /api/users/` account-creation endpoint and no invitation may use the `admin` role
-- Send invitation email synchronously with a link to `/accept-invite`; store only a cryptographic hash of the token
+- Send invitation email synchronously with a link to `/accept-invite`; store only a cryptographic hash of the token. Use Resend through Django's SMTP backend in deployed environments, the console backend when no API key is configured locally, and the in-memory backend in tests.
 
 **Acceptance criteria:**
 - An Admin can invite every non-Admin role, and a Coordinator can invite only Area Leaders and Cell Leaders
@@ -192,6 +193,7 @@ Nothing product-related gets built until this phase is green. This phase exists 
 - Expired, revoked, malformed, tampered, or already-used tokens cannot create an account
 - Duplicate pending invitations and emails already belonging to a user are rejected clearly
 - Resending invalidates the previous token; revocation and invitation-list scope are enforced server-side
+- A Coordinator sees and may resend/revoke all Area Leader and Cell Leader invitations, including invitations created by an Admin or another Coordinator, while higher-role invitations remain outside their scope
 - Invitation email delivery and the full permission/token lifecycle are covered by automated tests
 
 **Gate:** ✅ Required before frontend chunk 1.3 can be integrated.

@@ -49,6 +49,20 @@ uv run python manage.py seed_admin \
 Run the command manually after the database is available. Repeated runs do not
 reset the existing administrator or create duplicates.
 
+### Invitation email
+
+Oikos uses Resend through Django's SMTP backend. Add `RESEND_API_KEY` and a
+sender on your verified Resend domain to `oikos_backend/.env`:
+
+```sh
+RESEND_API_KEY=re_xxxxxxxxx
+DEFAULT_FROM_EMAIL=Oikos <invites@notifications.example.org>
+FRONTEND_URL=http://localhost:3000
+```
+
+When no Resend API key is configured, Django prints invitation emails to the
+backend console instead of contacting an external email service.
+
 ## Frontend development
 
 ```sh
