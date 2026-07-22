@@ -72,11 +72,16 @@ Companion checklist for [Oikos_MVP_Build_Plan.md](./Oikos_MVP_Build_Plan.md). Th
 
 ### Backend
 
-- [ ] **Backend 1.1 — User model and roles**
-  - [ ] Implement the custom user model and all five roles.
-  - [ ] Register user management in Django admin.
-  - [ ] Add the initial Admin seed command or fixture.
-  - [ ] Verify invalid roles are rejected.
+- [x] **Backend 1.1 — User model and roles**
+  - [x] Implement the custom user model with required unique email and all five defined roles.
+  - [x] Enforce valid roles through choices, manager validation, and a database constraint.
+  - [x] Keep the Oikos Admin role separate from Django staff/superuser privileges.
+  - [x] Register role-aware user management in Django admin.
+  - [x] Add the idempotent, manually invoked initial Admin seed command with required username, email, and password CLI arguments.
+  - [x] Make `seed_admin` the only supported Admin-creation path and disable direct account creation in Django admin.
+  - [x] Keep accepted non-Admin accounts manageable in Django admin without allowing role promotion to Admin.
+  - [x] Verify invalid roles, management-command-only Admin creation, privilege boundaries, and seed behavior with automated tests.
+  - [x] Apply the initial custom-user migration successfully on clean SQLite and PostgreSQL databases.
 
 - [ ] **Backend 1.2 — JWT authentication API and permissions**
   - [ ] Implement login, refresh, and current-user endpoints.
@@ -84,21 +89,40 @@ Companion checklist for [Oikos_MVP_Build_Plan.md](./Oikos_MVP_Build_Plan.md). Th
   - [ ] Verify valid login, invalid login, token refresh, and unauthenticated behavior.
   - [ ] Verify permissions for Admin, Coordinator, Membership Lead, Area Leader, and Cell Leader.
 
+- [ ] **Backend 1.3 — User invitation and onboarding API**
+  - [ ] Implement `UserInvitation` with hashed single-use tokens, 7-day expiry, and pending/accepted/revoked/expired states.
+  - [ ] Implement scoped invitation create/list, resend, and revoke endpoints.
+  - [ ] Implement public token validation and invitation acceptance endpoints.
+  - [ ] Allow Admin to invite every non-Admin role and Coordinator to invite Area/Cell Leaders only.
+  - [ ] Reject every API attempt to create or invite an Admin, including forged role values.
+  - [ ] Send invitation email and create the active user only after valid acceptance/profile completion.
+  - [ ] Test permission matrices, duplicate email, token hashing/tampering/expiry/single use, resend, revocation, email delivery, and acceptance.
+
 ### Frontend
 
 - [ ] **Frontend 1.1 — Login flow**
   - [ ] Implement login, session persistence, refresh, and logout.
   - [ ] Redirect unauthenticated users from protected routes.
-  - [ ] Keep `/first-timer-intake` accessible without authentication.
+  - [ ] Keep `/first-timer-intake` and `/accept-invite` accessible without authentication.
   - [ ] Display inline authentication errors without redirecting.
 
 - [ ] **Frontend 1.2 — Role-based application shell**
   - [ ] Implement the shared navigation and header layout.
   - [ ] Show navigation items appropriate to each role.
+  - [ ] Show Area Leaders both oversight navigation and Cell Leader actions for supervised cells they personally lead.
   - [ ] Implement route guards and a stable 403 experience.
   - [ ] Verify restricted URLs manually with all five roles.
 
-- [ ] **Phase 1 gate — Authentication and role-scoped navigation work end to end.**
+- [ ] **Frontend 1.3 — Invitation management and acceptance**
+  - [ ] Implement Admin invitation UI for Coordinator, Membership Lead, Area Leader, and Cell Leader.
+  - [ ] Implement Coordinator invitation UI limited to Area Leader and Cell Leader.
+  - [ ] Implement scoped pending-invitation list, resend, and revoke actions.
+  - [ ] Implement public `/accept-invite` token validation and profile/password completion.
+  - [ ] Keep invited email and role read-only during acceptance.
+  - [ ] Handle loading, sent, duplicate, invalid, expired, revoked, used, accepted, and delivery-error states.
+  - [ ] Test permission rendering, forms, actions, token states, acceptance, and first login.
+
+- [ ] **Phase 1 gate — Authentication, role navigation, invitation email, acceptance, and first login work end to end.**
 
 ---
 
@@ -118,7 +142,7 @@ Companion checklist for [Oikos_MVP_Build_Plan.md](./Oikos_MVP_Build_Plan.md). Th
   - [ ] Reject client-supplied workflow, ownership, and internal source fields.
   - [ ] Return only a generic confirmation and non-sensitive reference publicly.
   - [ ] Implement protected list, detail, filtering, stage update, reassignment, and notes APIs.
-  - [ ] Enforce read-only, own-cell follow-up access for Cell Leaders.
+  - [ ] Enforce read-only follow-up access across every cell a user leads, including eligible Area Leaders acting as Cell Leader.
   - [ ] Implement the 7-day overdue rule using `stage_changed_at`.
   - [ ] Verify anonymous callers cannot read or modify stored records.
 
@@ -137,7 +161,7 @@ Companion checklist for [Oikos_MVP_Build_Plan.md](./Oikos_MVP_Build_Plan.md). Th
   - [ ] Show owner, phone, and accurate days-in-stage on each card.
   - [ ] Implement persistent stage transitions for authorized users.
   - [ ] Implement the detail panel and append-only notes timeline.
-  - [ ] Give Cell Leaders a read-only board containing only first-timers assigned to their cell.
+  - [ ] Give Cell Leaders a read-only board across all cells they lead; give Area Leaders the same view only for supervised cells they personally lead.
 
 - [ ] **Phase 2 gate — Public intake → New pipeline record → stage transition → note works end to end.**
 
@@ -149,31 +173,34 @@ Companion checklist for [Oikos_MVP_Build_Plan.md](./Oikos_MVP_Build_Plan.md). Th
 
 - [ ] **Backend 3.1 — Cell Group and Cell Member models**
   - [ ] Implement `CellGroup` and `CellMember` with their required fields and constraints.
-  - [ ] Enforce one cell per Cell Leader and multiple cells per Area Leader.
+  - [ ] Allow a Cell Leader to lead multiple cells and an Area Leader to supervise multiple cells.
+  - [ ] Allow an Area Leader to lead only cells where that same user is the assigned Area Leader.
   - [ ] Support existing-member and first-timer member sources.
   - [ ] Require a linked active member before a first-timer can become Integrated.
   - [ ] Keep inactive members queryable and preserve their histories.
 
 - [ ] **Backend 3.2 — Cell Group and Member API**
   - [ ] Implement cell-group create/list and role-scoped roster APIs.
-  - [ ] Implement direct existing-member creation by the owning Cell Leader.
+  - [ ] Implement direct existing-member creation in every cell the requesting user personally leads.
   - [ ] Implement atomic first-timer assignment and stage transition.
   - [ ] Implement member inactivation and reactivation without history loss.
-  - [ ] Verify Cell and Area Leaders cannot cross their assigned cell boundaries.
+  - [ ] Verify multi-cell Cell Leader access and Area Leader dual-leadership boundaries server-side.
 
 - [ ] **Backend 3.3 — Leadership assignment and revocation API**
   - [ ] Implement Cell Leader assignment/replacement.
   - [ ] Implement Area Leader assignment/replacement.
   - [ ] Enforce Coordinator/Admin and assigned-Area-Leader permissions.
   - [ ] Make reassignment atomic and preserve previous leaders' accounts.
-  - [ ] Verify a previous Cell Leader loses cell-scoped access immediately.
+  - [ ] Permit Cell Leaders to lead multiple cells and the assigned Area Leader to lead that supervised cell.
+  - [ ] Reject Area Leader leadership outside their supervision and incompatible Area Leader reassignment.
+  - [ ] Verify a previous leader loses access only to the reassigned cell and retains other led-cell access.
 
 ### Frontend
 
 - [ ] **Frontend 3.1 — Cell group directory**
   - [ ] Display group name, leader, schedule, and member count.
   - [ ] Implement cell-group creation for Admins and Coordinators.
-  - [ ] Limit Cell Leaders to their own accessible cell.
+  - [ ] Show Cell Leaders every cell they lead and Area Leaders all supervised cells, with leader actions marked separately.
 
 - [ ] **Frontend 3.2 — Member addition, first-timer assignment, and roster**
   - [ ] Implement direct existing-member addition.
@@ -185,11 +212,12 @@ Companion checklist for [Oikos_MVP_Build_Plan.md](./Oikos_MVP_Build_Plan.md). Th
 
 - [ ] **Frontend 3.3 — Leadership management**
   - [ ] Implement church-wide leadership management for Admins and Coordinators.
-  - [ ] Implement own-cell Cell Leader reassignment for Area Leaders.
-  - [ ] Filter leader pickers by the required role.
+  - [ ] Implement Cell Leader reassignment for Area Leaders across their supervised cells.
+  - [ ] Filter leader pickers to Cell Leaders plus the selected cell's assigned Area Leader.
   - [ ] Reflect assignments immediately in directories and roster headers.
+  - [ ] Explain and handle the invariant error when changing an Area Leader who also leads that cell.
 
-- [ ] **Phase 3 gate — Member addition, first-timer assignment, roster updates, and leadership reassignment work end to end.**
+- [ ] **Phase 3 gate — Member addition, first-timer assignment, multi-cell leadership, supervised Area Leader dual leadership, and invariant-safe reassignment work end to end.**
 
 ---
 
@@ -201,7 +229,7 @@ Companion checklist for [Oikos_MVP_Build_Plan.md](./Oikos_MVP_Build_Plan.md). Th
   - [ ] Implement `AttendanceRecord` and bulk attendance submission.
   - [ ] Implement retrieval by cell and meeting date.
   - [ ] Update existing records instead of creating duplicates.
-  - [ ] Enforce owning-cell submission permissions.
+  - [ ] Enforce submission permissions across all cells personally led by a Cell/Area Leader.
 
 - [ ] **Backend 4.2 — At-Risk/Critical status engine**
   - [ ] Compute Active, At-Risk, and Critical from explicit submitted records.
@@ -220,7 +248,7 @@ Companion checklist for [Oikos_MVP_Build_Plan.md](./Oikos_MVP_Build_Plan.md). Th
 - [ ] **Backend 4.4 — Status-change alerts**
   - [ ] Implement notifications, unread state, and mark-as-read behavior.
   - [ ] Generate in-app and email alerts only on transitions into At-Risk or Critical.
-  - [ ] Notify the correct Cell Leader, Area Leader, Coordinators, and Admins once each.
+  - [ ] Notify each unique Cell Leader, Area Leader, Coordinator, and Admin once; deduplicate a user who holds both cell and area responsibility.
   - [ ] Prevent duplicate alerts during unchanged recomputations.
   - [ ] Verify unrelated leaders receive no alert.
 
@@ -230,7 +258,7 @@ Companion checklist for [Oikos_MVP_Build_Plan.md](./Oikos_MVP_Build_Plan.md). Th
   - [ ] Implement date selection and per-member present/absent controls.
   - [ ] Submit attendance in bulk and restore saved state on reload.
   - [ ] Distinguish missing submissions from submitted absences.
-  - [ ] Restrict Cell Leaders to their own cell.
+  - [ ] Allow Cell Leaders across every cell they lead and Area Leaders only where they personally lead a supervised cell.
 
 - [ ] **Frontend 4.2 — Roster status indicators**
   - [ ] Display Active, At-Risk, Critical, and Inactive states correctly.
@@ -240,7 +268,7 @@ Companion checklist for [Oikos_MVP_Build_Plan.md](./Oikos_MVP_Build_Plan.md). Th
 - [ ] **Frontend 4.3 — Welfare check-in UI**
   - [ ] Implement check-in logging from the member detail page.
   - [ ] Combine attendance and welfare activity into a timeline.
-  - [ ] Enforce own-cell actions for Cell Leaders.
+  - [ ] Enforce actions across all personally led cells, including eligible Area Leaders acting as Cell Leader.
   - [ ] Show Membership Leads a read-only timeline capped at the first four post-assignment meetings.
 
 - [ ] **Frontend 4.4 — Notification inbox**
@@ -249,7 +277,7 @@ Companion checklist for [Oikos_MVP_Build_Plan.md](./Oikos_MVP_Build_Plan.md). Th
   - [ ] Navigate to the relevant member and mark the notification as read.
   - [ ] Verify behavior for Coordinator, Area Leader, and Cell Leader roles.
 
-- [ ] **Phase 4 gate — Three submitted absences trigger At-Risk, notify the correct leaders, and support a recorded welfare check-in.**
+- [ ] **Phase 4 gate — Three submitted absences trigger At-Risk, notify each unique leader once (including dual-leadership deduplication), and support a recorded welfare check-in.**
 
 ---
 
@@ -281,6 +309,7 @@ Companion checklist for [Oikos_MVP_Build_Plan.md](./Oikos_MVP_Build_Plan.md). Th
 ## MVP Completion
 
 - [ ] All Phase 0–5 chunks and gates are complete.
+- [ ] The bootstrap Admin is management-command-only, and invitation → acceptance → profile completion → first login passes end-to-end testing for every permitted inviter/role combination.
 - [ ] The complete public intake → follow-up → cell assignment → attendance → alert → care → reporting journey passes end-to-end testing.
 - [ ] A clean environment can deploy and run Oikos using the documented Docker workflow.
 - [ ] The single-campus MVP is ready for stakeholder demonstration.
