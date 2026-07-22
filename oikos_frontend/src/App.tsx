@@ -5,9 +5,11 @@ import { RoleRoute } from "./auth/RoleRoute";
 import { routeAccess } from "./auth/roleAccess";
 import { AppFrame } from "./components/AppFrame";
 import { DashboardPage } from "./pages/DashboardPage";
+import { AcceptInvitePage } from "./pages/AcceptInvitePage";
 import { FeaturePlaceholderPage } from "./pages/FeaturePlaceholderPage";
 import { ForbiddenPage } from "./pages/ForbiddenPage";
 import { HealthPage } from "./pages/HealthPage";
+import { InvitationManagementPage } from "./pages/InvitationManagementPage";
 import { LoginPage } from "./pages/LoginPage";
 import { PublicPlaceholderPage } from "./pages/PublicPlaceholderPage";
 
@@ -29,13 +31,7 @@ export default function App() {
       />
       <Route
         path="/accept-invite"
-        element={
-          <PublicPlaceholderPage
-            eyebrow="Account invitation"
-            title="Complete your Oikos profile"
-            description="Invitation acceptance will be connected in Frontend 1.3. This route remains available without signing in."
-          />
-        }
+        element={<AcceptInvitePage />}
       />
       <Route element={<ProtectedRoute />}>
         <Route element={<AppFrame />}>
@@ -107,17 +103,7 @@ export default function App() {
             />
           </Route>
           <Route element={<RoleRoute access={routeAccess.userInvitations} />}>
-            <Route
-              path="/user-invitations"
-              element={
-                <FeaturePlaceholderPage
-                  eyebrow="Administration"
-                  title="User invitations"
-                  description="Invite Oikos leaders and manage pending invitation access within your role."
-                  phase="Frontend 1.3"
-                />
-              }
-            />
+            <Route path="/user-invitations" element={<InvitationManagementPage />} />
           </Route>
           <Route element={<RoleRoute access={routeAccess.systemHealth} />}>
             <Route path="/debug/health" element={<HealthPage />} />

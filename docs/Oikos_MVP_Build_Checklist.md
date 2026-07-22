@@ -78,7 +78,7 @@ Companion checklist for [Oikos_MVP_Build_Plan.md](./Oikos_MVP_Build_Plan.md). Th
   - [x] Keep the Oikos Admin role separate from Django staff/superuser privileges.
   - [x] Register role-aware user management in Django admin.
   - [x] Add the idempotent, manually invoked initial Admin seed command with required username, email, and password CLI arguments.
-  - [x] Make `seed_admin` the only supported Admin-creation path and disable direct account creation in Django admin.
+  - [x] Make `seed_admin` the only supported Admin-creation path, disable Django's built-in `createsuperuser`, and disable direct account creation in Django admin.
   - [x] Keep accepted non-Admin accounts manageable in Django admin without allowing role promotion to Admin.
   - [x] Verify invalid roles, management-command-only Admin creation, privilege boundaries, and seed behavior with automated tests.
   - [x] Apply the initial custom-user migration successfully on clean SQLite and PostgreSQL databases.
@@ -117,16 +117,17 @@ Companion checklist for [Oikos_MVP_Build_Plan.md](./Oikos_MVP_Build_Plan.md). Th
   - [x] Implement shared route guards and a stable 403 experience without treating frontend visibility as API authorization.
   - [x] Verify the five-role navigation matrix, restricted direct URLs, Area Leader dual responsibility, and shell interactions with automated frontend tests.
 
-- [ ] **Frontend 1.3 — Invitation management and acceptance**
-  - [ ] Implement Admin invitation UI for Coordinator, Membership Lead, Area Leader, and Cell Leader.
-  - [ ] Implement Coordinator invitation UI limited to Area Leader and Cell Leader.
-  - [ ] Implement scoped pending-invitation list, resend, and revoke actions.
-  - [ ] Implement public `/accept-invite` token validation and profile/password completion.
-  - [ ] Keep invited email and role read-only during acceptance.
-  - [ ] Handle loading, sent, duplicate, invalid, expired, revoked, used, accepted, and delivery-error states.
-  - [ ] Test permission rendering, forms, actions, token states, acceptance, and first login.
+- [x] **Frontend 1.3 — Invitation management and acceptance**
+  - [x] Implement Admin invitation UI for Coordinator, Membership Lead, Area Leader, and Cell Leader.
+  - [x] Implement Coordinator invitation UI limited to Area Leader and Cell Leader.
+  - [x] Implement scoped invitation history with status filtering, resend, and confirmed revoke actions for pending invitations.
+  - [x] Implement public `/accept-invite` token validation and profile/password completion through a token-free API client.
+  - [x] Keep invited email and role read-only during acceptance.
+  - [x] Handle loading, sent, duplicate, invalid, expired, revoked, used, accepted, validation, and delivery-error states.
+  - [x] Hand the accepted username to login and verify the newly created credentials can authenticate.
+  - [x] Test permission rendering, forms, actions, token states, acceptance, first-login handoff, API contracts, and error parsing.
 
-- [ ] **Phase 1 gate — Authentication, role navigation, invitation email, acceptance, and first login work end to end.**
+- [x] **Phase 1 gate — Authentication, role navigation, invitation email, acceptance, and first login work end to end.**
 
 ---
 

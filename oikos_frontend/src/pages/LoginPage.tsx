@@ -8,8 +8,10 @@ export function LoginPage() {
   const { login } = useAuth();
   const location = useLocation();
   const navigate = useNavigate();
-  const [username, setUsername] = useState("");
+  const routeState = location.state as { from?: string; username?: string } | null;
+  const [username, setUsername] = useState(routeState?.username ?? "");
   const [password, setPassword] = useState("");
+  const [isPasswordVisible, setIsPasswordVisible] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
 
@@ -20,7 +22,6 @@ export function LoginPage() {
 
     void login({ username, password }).then((result) => {
       if (result.ok) {
-        const routeState = location.state as { from?: string } | null;
         navigate(routeState?.from || "/dashboard", { replace: true });
       } else {
         setError(getLoginErrorMessage(result.error));
@@ -62,16 +63,27 @@ export function LoginPage() {
             <label htmlFor="password" className="text-sm font-semibold text-stone-700">
               Password
             </label>
-            <input
-              id="password"
-              name="password"
-              type="password"
-              autoComplete="current-password"
-              required
-              value={password}
-              onChange={(event) => setPassword(event.target.value)}
-              className="mt-2 w-full rounded-2xl border border-stone-300 px-4 py-3 outline-none transition focus:border-emerald-700 focus:ring-4 focus:ring-emerald-100"
-            />
+            <div className="relative mt-2">
+              <input
+                id="password"
+                name="password"
+                type={isPasswordVisible ? "text" : "password"}
+                autoComplete="current-password"
+                required
+                value={password}
+                onChange={(event) => setPassword(event.target.value)}
+                className="w-full rounded-2xl border border-stone-300 py-3 pl-4 pr-20 outline-none transition focus:border-emerald-700 focus:ring-4 focus:ring-emerald-100"
+              />
+              <button
+                type="button"
+                onClick={() => setIsPasswordVisible((visible) => !visible)}
+                aria-label={isPasswordVisible ? "Hide password" : "Show password"}
+                aria-pressed={isPasswordVisible}
+                className="absolute inset-y-0 right-0 rounded-r-2xl px-4 text-sm font-semibold text-emerald-800 transition hover:text-emerald-950 focus:outline-none focus:ring-4 focus:ring-inset focus:ring-emerald-100"
+              >
+                {isPasswordVisible ? "Hide" : "Show"}
+              </button>
+            </div>
           </div>
           {error && (
             <p role="alert" className="rounded-2xl bg-red-50 px-4 py-3 text-sm text-red-800">

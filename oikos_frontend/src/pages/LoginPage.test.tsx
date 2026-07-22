@@ -64,6 +64,30 @@ describe("LoginPage", () => {
     ).toBeInTheDocument();
   });
 
+  it("prefills a username passed from invitation acceptance", () => {
+    renderLogin({ pathname: "/login", state: { username: "new-leader" } });
+
+    expect(screen.getByLabelText("Username")).toHaveValue("new-leader");
+  });
+
+  it("toggles password visibility without submitting the form", async () => {
+    const user = userEvent.setup();
+    renderLogin();
+    const passwordInput = screen.getByLabelText("Password");
+
+    expect(passwordInput).toHaveAttribute("type", "password");
+    await user.click(screen.getByRole("button", { name: "Show password" }));
+    expect(passwordInput).toHaveAttribute("type", "text");
+    expect(screen.getByRole("button", { name: "Hide password" })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+    expect(mockedLogin).not.toHaveBeenCalled();
+
+    await user.click(screen.getByRole("button", { name: "Hide password" }));
+    expect(passwordInput).toHaveAttribute("type", "password");
+  });
+
   it("shows an inline error and remains on login for invalid credentials", async () => {
     mockedLogin.mockResolvedValue({
       ok: false,

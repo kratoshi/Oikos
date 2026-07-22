@@ -110,7 +110,7 @@ Nothing product-related gets built until this phase is green. This phase exists 
 - Keep the Oikos `admin` business role separate from Django's `is_staff`/`is_superuser` privileges; only the seeded initial administrator receives all three automatically
 - Migration + customized Django admin registration for user search, display, filtering, and account maintenance; ordinary user onboarding does not bypass the invitation flow
 - Add the idempotent, manually invoked `seed_admin` command with required `--username`, `--email`, and `--password` CLI arguments; do not read Admin credentials from environment variables or seed automatically during container startup
-- Make `seed_admin` the only supported Admin-creation path. Disable direct user creation in Django admin so all non-Admin accounts must complete the invitation flow; existing accepted accounts remain manageable there. Admin is not an allowed role in invitation/user-creation APIs or ordinary promotion workflows.
+- Make `seed_admin` the only supported Admin-creation path. Override and disable Django's built-in `createsuperuser` command, and disable direct user creation in Django admin so all non-Admin accounts must complete the invitation flow; existing accepted accounts remain manageable there. Admin is not an allowed role in invitation/user-creation APIs or ordinary promotion workflows.
 
 **Acceptance criteria:**
 - The bootstrap Admin can be created only with `seed_admin`; no API or ordinary Django admin form can create or promote an Admin
@@ -209,6 +209,8 @@ Nothing product-related gets built until this phase is green. This phase exists 
 - Coordinator invitation UI supporting Area Leader and Cell Leader roles only
 - Scoped pending-invitation list with resend and revoke actions
 - Public `/accept-invite` route that validates the token and collects first name, last name, username, and password; email and role display as read-only
+- Use a token-free public API client for validation and acceptance so stale local authentication cannot interfere with onboarding
+- After successful acceptance, hand the chosen username to the login page while still requiring the invitee to authenticate with their new password
 - Explicit states for loading, sent, accepted, invalid, expired, revoked, already-used, duplicate, and email-delivery errors
 
 **Acceptance criteria:**
@@ -218,6 +220,7 @@ Nothing product-related gets built until this phase is green. This phase exists 
 - A valid invitee can complete their profile, set a password, and then log in
 - Invalid/expired/revoked/used tokens display a safe explanatory state without exposing other user data
 - Invitation management, permission rendering, form validation, token states, and acceptance are covered by frontend tests
+- The accepted username is prefilled on login, and backend integration coverage proves the newly accepted credentials can obtain JWT access and refresh tokens
 
 **Gate:** ✅ Phase 1 complete once authentication, role-scoped navigation, invitation management, email delivery, acceptance, and first login are verified end to end. Phase 2 backend and frontend can then proceed in parallel.
 

@@ -97,7 +97,7 @@ describe("application routes", () => {
 
   it.each([
     ["/first-timer-intake", "First-timer registration"],
-    ["/accept-invite", "Complete your Oikos profile"],
+    ["/accept-invite", "This invitation link is invalid"],
   ])("keeps the public route %s available without authentication", (path, heading) => {
     mockedUseAuth.mockReturnValue({
       user: null,
