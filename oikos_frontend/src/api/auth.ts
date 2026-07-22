@@ -9,6 +9,8 @@ export type UserRole =
   | "area_leader"
   | "cell_leader";
 
+export type UserCapability = "cell_leadership";
+
 export interface CurrentUser {
   id: number;
   username: string;
@@ -16,6 +18,7 @@ export interface CurrentUser {
   first_name: string;
   last_name: string;
   role: UserRole;
+  capabilities?: UserCapability[];
 }
 
 export interface LoginCredentials {

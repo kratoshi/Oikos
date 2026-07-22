@@ -110,12 +110,12 @@ Companion checklist for [Oikos_MVP_Build_Plan.md](./Oikos_MVP_Build_Plan.md). Th
   - [x] Display inline authentication errors without redirecting.
   - [x] Test valid and invalid login, persistence/restoration, refresh success/failure, public/protected routes, and logout behavior.
 
-- [ ] **Frontend 1.2 — Role-based application shell**
-  - [ ] Implement the shared navigation and header layout.
-  - [ ] Show navigation items appropriate to each role.
-  - [ ] Show Area Leaders both oversight navigation and Cell Leader actions for supervised cells they personally lead.
-  - [ ] Implement route guards and a stable 403 experience.
-  - [ ] Verify restricted URLs manually with all five roles.
+- [x] **Frontend 1.2 — Role-based application shell**
+  - [x] Implement the responsive shared sidebar, mobile navigation, header, identity display, and logout layout.
+  - [x] Centralize and render navigation items appropriate to each role.
+  - [x] Prepare dual-responsibility Area Leaders to receive leader navigation through the `cell_leadership` capability; populate it from assignments when Cell Groups are implemented in Phase 3.
+  - [x] Implement shared route guards and a stable 403 experience without treating frontend visibility as API authorization.
+  - [x] Verify the five-role navigation matrix, restricted direct URLs, Area Leader dual responsibility, and shell interactions with automated frontend tests.
 
 - [ ] **Frontend 1.3 — Invitation management and acceptance**
   - [ ] Implement Admin invitation UI for Coordinator, Membership Lead, Area Leader, and Cell Leader.

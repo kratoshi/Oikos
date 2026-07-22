@@ -4,6 +4,7 @@ import { MemoryRouter } from "react-router-dom";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import App from "./App";
+import type { UserCapability, UserRole } from "./api/auth";
 import { useHealth } from "./hooks/useHealth";
 
 const mockedUseAuth = vi.hoisted(() => vi.fn());
@@ -45,23 +46,28 @@ function renderRoute(path: string) {
   );
 }
 
-describe("Phase 0 routes", () => {
+function authenticateAs(role: UserRole, capabilities?: UserCapability[]) {
+  mockedUseAuth.mockReturnValue({
+    user: {
+      id: 1,
+      username: role,
+      email: `${role}@example.org`,
+      first_name: "",
+      last_name: "",
+      role,
+      capabilities,
+    },
+    status: "authenticated",
+    isAuthenticated: true,
+    login: vi.fn(),
+    logout: vi.fn(),
+  });
+}
+
+describe("application routes", () => {
   beforeEach(() => {
     mockedUseHealth.mockReturnValue(healthResult());
-    mockedUseAuth.mockReturnValue({
-      user: {
-        id: 1,
-        username: "admin",
-        email: "admin@example.org",
-        first_name: "",
-        last_name: "",
-        role: "admin",
-      },
-      status: "authenticated",
-      isAuthenticated: true,
-      login: vi.fn(),
-      logout: vi.fn(),
-    });
+    authenticateAs("admin");
   });
 
   it("redirects an authenticated user away from /login", () => {
@@ -138,5 +144,35 @@ describe("Phase 0 routes", () => {
 
     expect(screen.getByText("The API could not be reached.")).toBeInTheDocument();
     expect(screen.getByText("Network Error")).toBeInTheDocument();
+  });
+
+  it.each([
+    ["cell_leader", "/user-invitations"],
+    ["membership_lead", "/cell-groups"],
+    ["area_leader", "/follow-up"],
+    ["coordinator", "/debug/health"],
+  ] satisfies Array<[UserRole, string]>)
+    ("shows a stable 403 when a %s opens %s", (role, path) => {
+      authenticateAs(role);
+      renderRoute(path);
+
+      expect(
+        screen.getByRole("heading", { name: "You don’t have access to this page" }),
+      ).toBeInTheDocument();
+      expect(screen.getByText(path, { selector: "code" })).toBeInTheDocument();
+    });
+
+  it("allows a Coordinator to open invitation management", () => {
+    authenticateAs("coordinator");
+    renderRoute("/user-invitations");
+
+    expect(screen.getByRole("heading", { name: "User invitations" })).toBeInTheDocument();
+  });
+
+  it("allows a dual-responsibility Area Leader to open leader work", () => {
+    authenticateAs("area_leader", ["cell_leadership"]);
+    renderRoute("/follow-up");
+
+    expect(screen.getByRole("heading", { name: "Follow-up" })).toBeInTheDocument();
   });
 });

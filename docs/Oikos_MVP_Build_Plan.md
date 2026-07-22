@@ -166,10 +166,13 @@ Nothing product-related gets built until this phase is green. This phase exists 
 - App shell/layout (nav sidebar, header) that adjusts visible menu items by role
 - Route guards: Cell Leader cannot access Admin-only routes (redirect or 403 page)
 - Area Leaders who also lead cells see both their area-oversight navigation and leader actions for the cells they lead
+- Centralize the role matrix so navigation visibility and route guards use the same rules. Frontend checks are a usability boundary only; every API continues to enforce authorization server-side.
+- Prepare the shell for the optional `cell_leadership` capability on the current-user response. Phase 3 populates this capability from real Cell Group assignments so an Area Leader receives leader navigation only when they personally lead a supervised cell.
 
 **Acceptance criteria:**
 - Logging in as each of the five roles shows correct nav items only
 - Manually navigating to a restricted URL as the wrong role shows a 403 page, not a crash
+- Automated frontend tests cover the five-role navigation matrix, restricted direct URLs, dual Area Leader capability, responsive navigation, identity display, and logout
 
 **Gate:** ✅ Required before the protected invitation-management UI in frontend chunk 1.3.
 
