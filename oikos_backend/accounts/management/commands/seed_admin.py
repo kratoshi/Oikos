@@ -1,5 +1,3 @@
-import os
-
 from django.contrib.auth import get_user_model
 from django.core.management.base import BaseCommand, CommandError
 
@@ -7,30 +5,17 @@ from accounts.roles import UserRole
 
 
 class Command(BaseCommand):
-    help = "Create the initial Oikos administrator from environment variables."
+    help = "Create the initial Oikos administrator from explicit CLI arguments."
 
     def add_arguments(self, parser):
-        parser.add_argument("--username", help="Overrides OIKOS_ADMIN_USERNAME.")
-        parser.add_argument("--email", help="Overrides OIKOS_ADMIN_EMAIL.")
+        parser.add_argument("--username", required=True, help="Admin username.")
+        parser.add_argument("--email", required=True, help="Admin email address.")
+        parser.add_argument("--password", required=True, help="Admin password.")
 
     def handle(self, *args, **options):
-        username = options["username"] or os.environ.get("OIKOS_ADMIN_USERNAME")
-        email = options["email"] or os.environ.get("OIKOS_ADMIN_EMAIL")
-        password = os.environ.get("OIKOS_ADMIN_PASSWORD")
-
-        missing = [
-            name
-            for name, value in (
-                ("OIKOS_ADMIN_USERNAME", username),
-                ("OIKOS_ADMIN_EMAIL", email),
-                ("OIKOS_ADMIN_PASSWORD", password),
-            )
-            if not value
-        ]
-        if missing:
-            raise CommandError(
-                "Missing required initial Admin configuration: " + ", ".join(missing)
-            )
+        username = options["username"]
+        email = options["email"]
+        password = options["password"]
 
         User = get_user_model()
         existing = User.objects.filter(username=username).first()
