@@ -1,0 +1,22 @@
+.DS_Store
+.env
+
+# Python / Django
+*.py[cod]
+__pycache__/
+.pytest_cache/
+.ruff_cache/
+.venv/
+db.sqlite3
+staticfiles/
+
+# Node / Vite
+node_modules/
+dist/
+*.tsbuildinfo
+npm-debug.log*
+
+# Editors
+.idea/
+.vscode/
+

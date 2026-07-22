@@ -1,0 +1,300 @@
+# Oikos MVP Build Checklist
+
+Companion checklist for [Oikos_MVP_Build_Plan.md](./Oikos_MVP_Build_Plan.md). The build plan remains the source of truth for scope, implementation details, permissions, and acceptance criteria.
+
+## How to use this checklist
+
+- Tick a chunk's child items as its acceptance criteria are verified.
+- Tick the chunk's main checkbox only when all child items are complete.
+- Tick a phase gate only after every chunk in that phase is complete and its end-to-end flow has been verified.
+- Apply the cross-cutting definition of done to every chunk.
+
+## Cross-cutting definition of done
+
+- [ ] The chunk's implementation matches the build plan and does not expand its scope unintentionally.
+- [ ] Backend endpoints have happy-path, validation, and permission-denied tests where applicable.
+- [ ] Public endpoints have anonymous happy-path, validation, abuse-control, forbidden-field, and no-read-access tests.
+- [ ] Role and data-scope restrictions are enforced by the backend, not only hidden in the UI.
+- [ ] Relevant frontend loading, success, empty, validation, and error states work.
+- [ ] The chunk works in the Docker Compose environment without host-specific configuration.
+- [ ] Any backend dependency change is made with `uv`, with matching `pyproject.toml` and `uv.lock` updates committed.
+- [ ] No known regression remains in previously completed chunks.
+
+---
+
+## Phase 0 — Project Foundation & Infrastructure
+
+### Backend
+
+- [x] **Backend 0.1 — Django project scaffold**
+  - [x] Create the `oikos_backend` Django/DRF project and planned app structure.
+  - [x] Configure `uv` as the sole backend dependency manager and command runner.
+  - [x] Define dependencies in `pyproject.toml` and generate the source-controlled `uv.lock`.
+  - [x] Confirm `uv sync` reproduces the backend environment.
+  - [x] Add split development and production settings.
+  - [x] Implement `GET /api/health/` with the expected response.
+  - [x] Confirm the server starts and a clean database migrates successfully through `uv run` commands.
+
+- [x] **Backend 0.2 — Backend Dockerization**
+  - [x] Add the backend multi-stage Dockerfile.
+  - [x] Install locked backend dependencies with `uv sync --frozen` during the image build.
+  - [x] Configure backend, PostgreSQL 15, and reserved Redis services.
+  - [x] Add `.env.example` and the migration entrypoint.
+  - [x] Confirm the image build fails when `pyproject.toml` and `uv.lock` are out of sync.
+  - [x] Confirm the containerized backend connects to PostgreSQL and exposes the health endpoint.
+
+### Frontend
+
+- [x] **Frontend 0.1 — Vite project scaffold**
+  - [x] Create the `oikos_frontend` React/TypeScript project and planned folders.
+  - [x] Configure routing, TanStack Query, Axios, and the chosen styling system.
+  - [x] Add the environment-driven API client and placeholder routes.
+  - [x] Confirm the frontend displays a successful backend health check.
+
+- [x] **Frontend 0.2 — Frontend Dockerization**
+  - [x] Add the frontend Dockerfile and production serving configuration.
+  - [x] Add the frontend service and `/api/*` proxy to Docker Compose.
+  - [x] Confirm the complete stack starts with one `docker compose up` command.
+
+- [x] **Phase 0 gate — A new developer can run the complete skeleton with Docker alone.**
+
+---
+
+## Phase 1 — Authentication & User Roles
+
+### Backend
+
+- [ ] **Backend 1.1 — User model and roles**
+  - [ ] Implement the custom user model and all five roles.
+  - [ ] Register user management in Django admin.
+  - [ ] Add the initial Admin seed command or fixture.
+  - [ ] Verify invalid roles are rejected.
+
+- [ ] **Backend 1.2 — JWT authentication API and permissions**
+  - [ ] Implement login, refresh, and current-user endpoints.
+  - [ ] Implement the shared role- and object-scoped permission classes.
+  - [ ] Verify valid login, invalid login, token refresh, and unauthenticated behavior.
+  - [ ] Verify permissions for Admin, Coordinator, Membership Lead, Area Leader, and Cell Leader.
+
+### Frontend
+
+- [ ] **Frontend 1.1 — Login flow**
+  - [ ] Implement login, session persistence, refresh, and logout.
+  - [ ] Redirect unauthenticated users from protected routes.
+  - [ ] Keep `/first-timer-intake` accessible without authentication.
+  - [ ] Display inline authentication errors without redirecting.
+
+- [ ] **Frontend 1.2 — Role-based application shell**
+  - [ ] Implement the shared navigation and header layout.
+  - [ ] Show navigation items appropriate to each role.
+  - [ ] Implement route guards and a stable 403 experience.
+  - [ ] Verify restricted URLs manually with all five roles.
+
+- [ ] **Phase 1 gate — Authentication and role-scoped navigation work end to end.**
+
+---
+
+## Phase 2 — First-Timer Capture & Follow-Up Pipeline
+
+### Backend
+
+- [ ] **Backend 2.1 — First Timer and Follow-Up models**
+  - [ ] Implement `FirstTimer`, `FollowUpRecord`, and `FollowUpNote`.
+  - [ ] Support anonymous and authenticated intake sources.
+  - [ ] Auto-create a `New` follow-up record through the service layer.
+  - [ ] Implement canonical stages, including `Visited/Called` and `Inactive/Lost`.
+  - [ ] Track stage age independently with `stage_changed_at`.
+
+- [ ] **Backend 2.2 — First Timer and Follow-Up API**
+  - [ ] Implement unauthenticated, create-only `POST /api/firsttimers/`.
+  - [ ] Reject client-supplied workflow, ownership, and internal source fields.
+  - [ ] Return only a generic confirmation and non-sensitive reference publicly.
+  - [ ] Implement protected list, detail, filtering, stage update, reassignment, and notes APIs.
+  - [ ] Enforce read-only, own-cell follow-up access for Cell Leaders.
+  - [ ] Implement the 7-day overdue rule using `stage_changed_at`.
+  - [ ] Verify anonymous callers cannot read or modify stored records.
+
+### Frontend
+
+- [ ] **Frontend 2.1 — Public usher intake form**
+  - [ ] Implement the public `/first-timer-intake` route.
+  - [ ] Make the form mobile-first and usable without an Oikos account.
+  - [ ] Validate required name and phone fields.
+  - [ ] Show a generic success confirmation and clear the form.
+  - [ ] Allow shared phone numbers without exposing whether a match exists.
+  - [ ] Confirm successful submissions appear immediately to authorized pipeline users.
+
+- [ ] **Frontend 2.2 — Follow-up pipeline board**
+  - [ ] Render all six pipeline stages in a Kanban-style board.
+  - [ ] Show owner, phone, and accurate days-in-stage on each card.
+  - [ ] Implement persistent stage transitions for authorized users.
+  - [ ] Implement the detail panel and append-only notes timeline.
+  - [ ] Give Cell Leaders a read-only board containing only first-timers assigned to their cell.
+
+- [ ] **Phase 2 gate — Public intake → New pipeline record → stage transition → note works end to end.**
+
+---
+
+## Phase 3 — Cell Group Management & Integration
+
+### Backend
+
+- [ ] **Backend 3.1 — Cell Group and Cell Member models**
+  - [ ] Implement `CellGroup` and `CellMember` with their required fields and constraints.
+  - [ ] Enforce one cell per Cell Leader and multiple cells per Area Leader.
+  - [ ] Support existing-member and first-timer member sources.
+  - [ ] Require a linked active member before a first-timer can become Integrated.
+  - [ ] Keep inactive members queryable and preserve their histories.
+
+- [ ] **Backend 3.2 — Cell Group and Member API**
+  - [ ] Implement cell-group create/list and role-scoped roster APIs.
+  - [ ] Implement direct existing-member creation by the owning Cell Leader.
+  - [ ] Implement atomic first-timer assignment and stage transition.
+  - [ ] Implement member inactivation and reactivation without history loss.
+  - [ ] Verify Cell and Area Leaders cannot cross their assigned cell boundaries.
+
+- [ ] **Backend 3.3 — Leadership assignment and revocation API**
+  - [ ] Implement Cell Leader assignment/replacement.
+  - [ ] Implement Area Leader assignment/replacement.
+  - [ ] Enforce Coordinator/Admin and assigned-Area-Leader permissions.
+  - [ ] Make reassignment atomic and preserve previous leaders' accounts.
+  - [ ] Verify a previous Cell Leader loses cell-scoped access immediately.
+
+### Frontend
+
+- [ ] **Frontend 3.1 — Cell group directory**
+  - [ ] Display group name, leader, schedule, and member count.
+  - [ ] Implement cell-group creation for Admins and Coordinators.
+  - [ ] Limit Cell Leaders to their own accessible cell.
+
+- [ ] **Frontend 3.2 — Member addition, first-timer assignment, and roster**
+  - [ ] Implement direct existing-member addition.
+  - [ ] Implement the pipeline-to-cell assignment flow.
+  - [ ] Display source and status badges correctly.
+  - [ ] Remove the First Timer badge after integration.
+  - [ ] Keep inactive members visible and implement reactivation.
+  - [ ] Synchronize pipeline and roster state without a full reload.
+
+- [ ] **Frontend 3.3 — Leadership management**
+  - [ ] Implement church-wide leadership management for Admins and Coordinators.
+  - [ ] Implement own-cell Cell Leader reassignment for Area Leaders.
+  - [ ] Filter leader pickers by the required role.
+  - [ ] Reflect assignments immediately in directories and roster headers.
+
+- [ ] **Phase 3 gate — Member addition, first-timer assignment, roster updates, and leadership reassignment work end to end.**
+
+---
+
+## Phase 4 — Attendance, Status Tracking & Welfare Check-Ins
+
+### Backend
+
+- [ ] **Backend 4.1 — Attendance model and API**
+  - [ ] Implement `AttendanceRecord` and bulk attendance submission.
+  - [ ] Implement retrieval by cell and meeting date.
+  - [ ] Update existing records instead of creating duplicates.
+  - [ ] Enforce owning-cell submission permissions.
+
+- [ ] **Backend 4.2 — At-Risk/Critical status engine**
+  - [ ] Compute Active, At-Risk, and Critical from explicit submitted records.
+  - [ ] Apply the 3-absence and 6-absence thresholds exactly.
+  - [ ] Ensure missing submissions do not count as absences.
+  - [ ] Reset a returning member to Active after a recorded presence.
+  - [ ] Record every status transition in order.
+
+- [ ] **Backend 4.3 — Welfare check-in model and API**
+  - [ ] Implement `CareCheckIn`, creation, and chronological history.
+  - [ ] Snapshot member status when each check-in is logged.
+  - [ ] Enforce cell-scoped read/write permissions.
+  - [ ] Implement read-only first-timer cell activity access.
+  - [ ] Cap Membership Lead activity data at the first four submitted post-assignment meetings without exposing the wider roster.
+
+- [ ] **Backend 4.4 — Status-change alerts**
+  - [ ] Implement notifications, unread state, and mark-as-read behavior.
+  - [ ] Generate in-app and email alerts only on transitions into At-Risk or Critical.
+  - [ ] Notify the correct Cell Leader, Area Leader, Coordinators, and Admins once each.
+  - [ ] Prevent duplicate alerts during unchanged recomputations.
+  - [ ] Verify unrelated leaders receive no alert.
+
+### Frontend
+
+- [ ] **Frontend 4.1 — Weekly attendance check-in**
+  - [ ] Implement date selection and per-member present/absent controls.
+  - [ ] Submit attendance in bulk and restore saved state on reload.
+  - [ ] Distinguish missing submissions from submitted absences.
+  - [ ] Restrict Cell Leaders to their own cell.
+
+- [ ] **Frontend 4.2 — Roster status indicators**
+  - [ ] Display Active, At-Risk, Critical, and Inactive states correctly.
+  - [ ] Implement status filtering and sorting.
+  - [ ] Refresh changed statuses immediately after attendance submission.
+
+- [ ] **Frontend 4.3 — Welfare check-in UI**
+  - [ ] Implement check-in logging from the member detail page.
+  - [ ] Combine attendance and welfare activity into a timeline.
+  - [ ] Enforce own-cell actions for Cell Leaders.
+  - [ ] Show Membership Leads a read-only timeline capped at the first four post-assignment meetings.
+
+- [ ] **Frontend 4.4 — Notification inbox**
+  - [ ] Implement the notification icon and accurate unread count.
+  - [ ] Display only notifications belonging to the current user.
+  - [ ] Navigate to the relevant member and mark the notification as read.
+  - [ ] Verify behavior for Coordinator, Area Leader, and Cell Leader roles.
+
+- [ ] **Phase 4 gate — Three submitted absences trigger At-Risk, notify the correct leaders, and support a recorded welfare check-in.**
+
+---
+
+## Phase 5 — Reporting Dashboard
+
+### Backend
+
+- [ ] **Backend 5.1 — Aggregate reporting endpoint**
+  - [ ] Implement the single summary endpoint and all defined metrics.
+  - [ ] Calculate overdue follow-ups using the 7-day rule.
+  - [ ] Calculate attendance, status, status-transition, and check-in metrics.
+  - [ ] Classify first-timer retention as retained, not retained, or pending from the first four meetings.
+  - [ ] Enforce Coordinator/Admin, Area Leader, and Membership Lead response scopes server-side.
+  - [ ] Verify figures against seeded data and eliminate N+1 queries.
+
+### Frontend
+
+- [ ] **Frontend 5.1 — Reporting dashboard**
+  - [ ] Implement summary cards and the six-stage funnel.
+  - [ ] Implement the cell comparison table and needs-attention list.
+  - [ ] Link needs-attention entries to the correct member profiles.
+  - [ ] Render the correct dashboard subset for every role.
+  - [ ] Cross-check displayed figures against pipelines, rosters, and attendance data.
+
+- [ ] **Phase 5 gate — Stakeholder/QA has manually cross-verified dashboard figures against underlying records.**
+
+---
+
+## MVP Completion
+
+- [ ] All Phase 0–5 chunks and gates are complete.
+- [ ] The complete public intake → follow-up → cell assignment → attendance → alert → care → reporting journey passes end-to-end testing.
+- [ ] A clean environment can deploy and run Oikos using the documented Docker workflow.
+- [ ] The single-campus MVP is ready for stakeholder demonstration.
+
+---
+
+## Phase 6 — Post-MVP Stretch Work
+
+These items are not required to mark the MVP complete.
+
+- [ ] **Stretch 6.1 — SMS/WhatsApp follow-up notifications**
+  - [ ] Confirm provider, pricing, consent, and delivery requirements.
+  - [ ] Add background job processing and provider integration.
+
+- [ ] **Stretch 6.2 — First-timer QR self-registration**
+  - [ ] Design the guest-operated flow separately from usher intake.
+  - [ ] Add the required consent, rate-limiting, and spam protections.
+
+- [ ] **Stretch 6.3 — Multi-campus/multi-tenancy support**
+  - [ ] Define tenant boundaries and data migration strategy.
+  - [ ] Enforce campus scope throughout permissions and reporting.
+
+- [ ] **Stretch 6.4 — CSV report exports**
+  - [ ] Define exportable reports and role scopes.
+  - [ ] Implement and verify safe CSV generation.

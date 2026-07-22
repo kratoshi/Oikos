@@ -1,0 +1,497 @@
+# Oikos — First Timer Management & Integration System
+## Phased MVP Build Plan
+
+**Stack:** Django (DRF) backend · `uv` backend dependency management · Vite + React frontend · PostgreSQL · Docker / docker-compose
+**Target:** Working prototype deployable to a single church campus, demoable end-to-end (first-timer capture → follow-up → cell group integration → reporting)
+
+---
+
+## 0. Confirmed MVP Scope
+
+The following decisions are confirmed for the MVP:
+
+- **Single church/campus per deployment** (no multi-tenancy in MVP — can be added later as a Phase 2+ hardening item)
+- **Roles and hierarchy:**
+  - **Admin** — full system access
+  - **Coordinator** (Kay's role) — full access to Cell Group ministry: creates cell groups, assigns/revokes Area Leaders and Cell Leaders for any cell, sees church-wide reports
+  - **Membership Lead** — sits outside the cell-ministry hierarchy; manages first-timers and their pipeline progress, but does not administer cell groups or leadership assignments. After a first-timer is assigned to a cell, the Membership Lead retains read-only access to that person's cell activity (attendance, status, and welfare check-ins) through the next four submitted meetings for that cell. This access is person-scoped and does not grant access to the rest of the cell roster.
+  - **Area Leader** — assigned one or more Cell Groups by a Coordinator; has Coordinator-equivalent read/report access, but scoped only to their assigned cells; can revoke and reassign the Cell Leader for any cell under them. One Area Leader may oversee multiple cells.
+  - **Cell Leader** — manages exactly one cell: roster, attendance, check-ins. A Cell Leader can also access a read-only follow-up board scoped only to first-timers assigned to their cell.
+- **Core entities:** First Timer, Cell Group, Cell Member, Follow-Up Record, Attendance Record, Care Check-In, Notification
+- **Terminology:** "Cell Group" is used throughout in place of the generic "Small Group" to match how the church refers to it
+- **Follow-up pipeline stages:** New → Contacted → Visited/Called → Assigned to Cell → Integrated → Inactive/Lost
+- **Overdue follow-up:** a record is overdue after more than 7 days in either the `New` or `Contacted` stage. Stage age is measured from the time the record entered its current stage, not from the last note or unrelated edit.
+- **First Timer → Member conversion:** once a `FollowUpRecord` reaches `Integrated`, that person is treated as a regular Cell Member going forward — no longer surfaced as a "First Timer" in cell-facing UI or ongoing member reporting. The original FirstTimer/FollowUp record is retained for historical pipeline analytics only, not shown in day-to-day cell views.
+- **First-timer retention:** an assigned first-timer is considered retained when they are recorded present at each of the first four chronologically submitted cell meetings after assignment. Retention remains pending until four meeting records exist; an absence in that four-meeting sequence means the person does not satisfy this MVP retention measure.
+- **Member status states:** Active → At-Risk (3 consecutive submitted absence records) → Critical (6 consecutive submitted absence records). Only explicitly submitted absence records count; a week or meeting with no submitted attendance record is not inferred as an absence. Any recorded presence resets a member back to Active.
+- **Inactive members:** inactive members remain on their cell roster and retain their history so that leaders can reactivate them later.
+- **Status-change alerts:** whenever a Cell Member's status changes to At-Risk or Critical, the Cell Leader, the Area Leader assigned to that cell, and all Coordinators/Admins are alerted (in-app + email) so follow-up can happen quickly.
+- **Leadership revocation/reassignment:** a Coordinator can revoke and reassign the leader of any Cell Group or Area Leader assignment; an Area Leader can revoke and reassign the Cell Leader only for cells assigned to them. Revoking means unlinking that user from the cell/area and assigning a new one — it does not delete the previous leader's account.
+- **"Offline check-in" clarified:** this is a pastoral welfare check — a Cell Leader (or Coordinator) reaching out to a member by call/visit/other means outside the weekly meeting, logged into the system afterward. It is not an app-offline-mode feature; no offline-sync architecture is required for MVP.
+- **First Timers are tracked identically to existing cell members** once assigned to a cell — same attendance, status, and check-in logic applies to both, until Integrated (see conversion rule above).
+- **Notifications:** MVP ships with in-app + email only. SMS/WhatsApp integration is explicitly a post-MVP stretch phase (Phase 6) since it introduces third-party cost/API dependencies.
+- **Public usher intake:** the MVP includes a public-facing, mobile-friendly page that ushers can use to submit first-timer details without registering or logging in. `POST /api/firsttimers/` is unauthenticated (`AllowAny`) and create-only for this purpose. "Unrestricted" means no account or authentication is required; server-side field validation and lightweight abuse protection still apply. All list, detail, follow-up, and reporting operations remain protected, and the public API never exposes existing first-timer data.
+
+---
+
+## Phase 0 — Project Foundation & Infrastructure
+
+Nothing product-related gets built until this phase is green. This phase exists so every later chunk has a working, containerized, runnable skeleton to build into.
+
+### Backend chunk 0.1 — Django project scaffold
+**Work:**
+- Initialize Django project (`oikos_backend`) with DRF, `django-environ` for config, `psycopg2` for Postgres
+- Use `uv` as the sole backend Python dependency manager and command runner; define dependencies in `pyproject.toml` and commit the generated `uv.lock`
+- App structure: `accounts`, `firsttimers`, `cellgroups`, `followup`, `core` (shared models/utils)
+- Configure settings split: `settings/base.py`, `settings/dev.py`, `settings/prod.py`
+- Health check endpoint: `GET /api/health/` → `{"status": "ok"}`
+
+**Acceptance criteria:**
+- `uv sync` installs the locked backend environment without errors
+- `uv run python manage.py runserver` boots with no errors
+- `/api/health/` returns 200 with expected payload
+- Apps are registered and migrate cleanly (`uv run python manage.py makemigrations` + `uv run python manage.py migrate` run with zero errors on an empty DB)
+
+**Gate:** ✅ Required before any backend chunk in Phase 1 starts.
+
+### Backend chunk 0.2 — Dockerization (backend)
+**Work:**
+- `Dockerfile` for Django app (multi-stage: install locked dependencies with `uv sync --frozen` → slim runtime)
+- `docker-compose.yml` with services: `backend`, `db` (Postgres 15), `redis` (reserved for later Celery use, not required to be active in MVP)
+- `.env.example` documenting all required env vars
+- Entrypoint script running migrations automatically on container start
+
+**Acceptance criteria:**
+- `docker compose up` brings up backend + db with no manual steps
+- Backend container connects to Postgres container successfully
+- The container build uses the committed `uv.lock` and fails rather than silently resolving dependency versions that differ from the lockfile
+- `/api/health/` reachable from host machine through the container
+
+**Gate:** ✅ Required before backend chunk 1.1 starts.
+
+### Frontend chunk 0.1 — Vite project scaffold
+**Work:**
+- Initialize Vite + React + TypeScript project (`oikos_frontend`)
+- Install: React Router, TanStack Query (for API state), Axios, a component/styling approach (Tailwind recommended for speed)
+- Folder structure: `src/pages`, `src/components`, `src/api`, `src/hooks`, `src/context`
+- Base API client (`src/api/client.ts`) reading backend URL from `import.meta.env.VITE_API_URL`
+- Placeholder routed pages: `/login`, `/dashboard` (empty shells)
+
+**Acceptance criteria:**
+- `npm run dev` boots, `/login` and `/dashboard` render placeholder content
+- API client successfully calls backend `/api/health/` and displays result on a debug page
+
+**Gate:** ✅ Required before any frontend chunk in Phase 1 starts.
+
+### Frontend chunk 0.2 — Dockerization (frontend)
+**Work:**
+- `Dockerfile` for frontend (build stage with Node → serve stage with Nginx, or `vite preview` for simplicity in MVP)
+- Add `frontend` service to root `docker-compose.yml`
+- Nginx config (if used) proxies `/api/*` to backend service
+
+**Acceptance criteria:**
+- `docker compose up` brings up backend + db + frontend together
+- Full stack reachable from a single `docker compose up` with no host-level dependency beyond Docker itself
+
+**Gate:** ✅ Required before Phase 1 is considered "environment-ready." This is the milestone where a new developer should be able to clone the repo and run one command to get a working stack.
+
+---
+
+## Phase 1 — Auth & User Roles
+
+### Backend chunk 1.1 — User model & roles
+**Work:**
+- Extend Django's `AbstractUser` with a `role` field (`admin`, `coordinator`, `membership_lead`, `area_leader`, `cell_leader`)
+- Migration + Django admin registration for user management
+- Seed command/fixture to create one Admin user on first deploy
+
+**Acceptance criteria:**
+- Users of all five roles can be created via Django admin
+- Role field is enforced (invalid role values rejected)
+
+**Gate:** ✅ Required before 1.2 starts.
+
+### Backend chunk 1.2 — Auth API (JWT)
+**Work:**
+- Install `djangorestframework-simplejwt`
+- Endpoints: `POST /api/auth/login/`, `POST /api/auth/refresh/`, `GET /api/auth/me/`
+- Permission classes (custom DRF permissions used across all future endpoints):
+  - `IsAdmin`
+  - `IsCoordinatorOrAdmin`
+  - `IsMembershipLeadOrAbove` — Membership Lead, Coordinator, Admin (used on First-Timer/Follow-Up endpoints in Phase 2)
+  - `IsAreaLeaderForCell` — true only if the requesting Area Leader is assigned to the specific cell in question
+  - `IsCellLeaderForOwnCell` — true only if the requesting Cell Leader owns the specific cell in question
+  - `IsCellLeaderForAssignedFirstTimer` — read-only access to follow-up records for first-timers assigned to the requesting Cell Leader's cell
+  - `CanViewFirstTimerCellActivity` — Admin/Coordinator, the relevant Cell/Area Leader, or a Membership Lead whose read-only response is limited to the first-timer's first four submitted post-assignment cell meetings
+
+**Acceptance criteria:**
+- Valid login returns access + refresh token
+- `/api/auth/me/` returns correct user + role when authenticated, 401 when not
+- Invalid credentials return 400/401 with clear error message
+
+**Gate:** ✅ Required before any protected endpoint in Phase 2+ can be built or tested.
+
+### Frontend chunk 1.1 — Login flow
+**Work:**
+- Login page wired to `/api/auth/login/`
+- Token storage strategy (in-memory + refresh via httpOnly-cookie-style pattern, or localStorage if simpler for MVP — flag security tradeoff)
+- Auth context/provider wrapping the app; redirect unauthenticated users to `/login`
+- Explicitly exempt the public usher intake route (`/first-timer-intake`) from the authentication redirect
+
+**Acceptance criteria:**
+- User can log in with valid credentials and land on `/dashboard`
+- Invalid credentials show inline error, no redirect
+- Refreshing the page preserves session (until token expiry)
+- Logging out clears session and redirects to `/login`
+- An unauthenticated visitor can open `/first-timer-intake`; all other protected application routes still redirect to `/login`
+
+**Gate:** ✅ Required before any authenticated page in Phase 2+ can be built.
+
+### Frontend chunk 1.2 — Role-based routing shell
+**Work:**
+- App shell/layout (nav sidebar, header) that adjusts visible menu items by role
+- Route guards: Cell Leader cannot access Admin-only routes (redirect or 403 page)
+
+**Acceptance criteria:**
+- Logging in as each of the five roles shows correct nav items only
+- Manually navigating to a restricted URL as the wrong role shows a 403 page, not a crash
+
+**Gate:** ✅ Phase 1 complete once this and backend 1.2 are both green. Phase 2 backend and frontend can now proceed in parallel.
+
+---
+
+## Phase 2 — First-Timer Capture & Follow-Up Pipeline
+
+This is the core value proposition of Oikos — build it carefully.
+
+### Backend chunk 2.1 — First Timer & Follow-Up models
+**Work:**
+- `FirstTimer` model: name, phone, email (optional), address (optional), service_date, how_heard (optional), invited_by (optional), `created_by` (nullable FK to User for authenticated submissions), `intake_source` (`public_usher` / `authenticated_staff`)
+- `FollowUpRecord` model: FK to FirstTimer, `stage` (choices: `new`/`contacted`/`visited_called`/`assigned`/`integrated`/`inactive`, with `visited_called` displayed as "Visited/Called" and `inactive` displayed as "Inactive/Lost"), `assigned_to` (FK to User), `notes` (text, append-only log preferred over single field — see below), `stage_changed_at`, `updated_at`
+- `FollowUpNote` model (separate from FollowUpRecord): timestamped notes tied to a follow-up record, authored by a user — gives a proper activity timeline instead of one overwritable notes field
+
+**Acceptance criteria:**
+- Creating a `FirstTimer` auto-creates a `FollowUpRecord` in `New` stage (via signal or service-layer call, not silently in the model's `save()`)
+- An anonymous usher submission stores `created_by=null` and `intake_source=public_usher`; an authenticated submission records the user and `intake_source=authenticated_staff`
+- Stage transitions are restricted to the defined set (invalid stage values rejected)
+- `stage_changed_at` changes only when the stage changes, allowing accurate days-in-stage and 7-day overdue calculations
+- Migrations run cleanly on top of Phase 1 schema
+
+**Gate:** ✅ Required before 2.2 starts.
+
+### Backend chunk 2.2 — First Timer & Follow-Up API
+**Work:**
+- `POST /api/firsttimers/` — unauthenticated create (`AllowAny`) for the public usher form; authenticated Membership Leads/Coordinators/Admins may use the same endpoint
+- `GET /api/firsttimers/` — list with filters (stage, date range, assigned_to)
+- `GET /api/firsttimers/{id}/` — detail, includes follow-up record + notes timeline
+- `PATCH /api/followup/{id}/` — update stage / reassign
+- `POST /api/followup/{id}/notes/` — add a note
+
+**Acceptance criteria:**
+- `POST /api/firsttimers/` requires no account or token and accepts only intake fields. It must not accept client-supplied workflow or ownership fields such as `stage`, `assigned_to`, `created_by`, or `intake_source`.
+- All non-create operations remain protected. Stage-change, reassignment, and note endpoints enforce `IsMembershipLeadOrAbove`; Cell Leaders and Area Leaders cannot create or edit first-timers.
+- The create response contains only a generic success message and a non-sensitive submission reference; it never returns or reveals another first-timer's data
+- Anonymous callers cannot list, retrieve, update, or delete first-timer or follow-up records
+- Cell Leaders have read-only list/detail access only to first-timers assigned to their own cell; Area Leaders do not receive general follow-up-board access in the MVP
+- List endpoint supports filtering by stage and returns correct counts
+- Overdue filtering uses more than 7 days in `New` or `Contacted`, based on `stage_changed_at`
+- Adding a note appends to timeline without overwriting previous notes
+- Automated tests cover anonymous creation, validation failures, forbidden internal fields, protected read/update operations, authenticated management flows, filtering, notes, and role permissions (this module is the product's core — do not skip test coverage here)
+
+**Gate:** ✅ Required before frontend chunk 2.1/2.2 can be meaningfully tested end-to-end (frontend build can start against mocked API in parallel, but integration testing waits on this).
+
+### Frontend chunk 2.1 — Public usher first-timer intake form
+**Work:**
+- Public page at `/first-timer-intake`, accessible without authentication, for ushers to register a new first-timer
+- Mobile-first form suitable for use on a phone immediately after a service
+- Client-side validation (required: name, phone)
+- Success state clears the form and shows a generic confirmation without displaying stored first-timer data
+- Authenticated Membership Leads/Coordinators/Admins may use the same form; their session is attached automatically when present
+
+**Acceptance criteria:**
+- An usher without an Oikos account can open the page and submit successfully
+- Valid submission creates a first-timer and `New` follow-up record visible immediately to authorized users in the pipeline view (chunk 2.2)
+- Invalid submission (missing required fields) blocks submit with inline errors
+- Duplicate phone numbers remain allowed because first-timers may share a household phone. The public response must not reveal whether a matching person already exists; an authenticated pipeline user may see a possible-duplicate warning after intake.
+- The public page provides no route or UI for browsing, searching, or retrieving submitted records
+
+**Gate:** ✅ Required before 2.2 (pipeline view needs data to display, so this can be built first or in parallel using seed data).
+
+### Frontend chunk 2.2 — Follow-up pipeline (Kanban-style board)
+**Work:**
+- Board view with columns per stage: New → Contacted → Visited/Called → Assigned → Integrated → Inactive/Lost
+- Cards show first-timer name, phone, assigned follow-up owner, days-in-stage
+- Drag-and-drop or button-based stage transition
+- Click into card → detail panel with notes timeline + "add note" input
+
+**Acceptance criteria:**
+- Moving a card updates stage via API and persists on page refresh
+- Notes added in detail panel appear in timeline immediately and after refresh
+- Cell Leader board access is read-only and includes only first-timers assigned to their own cell; unassigned first-timers and those assigned to other cells are never returned by the API
+
+**Gate:** ✅ Phase 2 complete once this, chunk 2.1, and both backend chunks are green together (full create → move stage → note flow tested end-to-end, not just unit-tested in isolation).
+
+---
+
+## Phase 3 — Cell Group Management & Integration
+
+### Backend chunk 3.1 — Cell Group & Cell Member models
+**Work:**
+- `CellGroup` model: name, leader (one-to-one/unique FK to User, role=cell_leader, enforcing that a Cell Leader can lead only one cell), area_leader (FK to User, role=area_leader, nullable — set by Coordinator/Admin; no uniqueness constraint, so one Area Leader can oversee multiple cells), meeting_day, meeting_time, location/address, capacity (optional)
+- `CellMember` model: FK to CellGroup, name, phone (optional), `source` (choices: `existing_member` / `first_timer`), `first_timer` (FK to FirstTimer, nullable — set only when source is `first_timer`), joined_date, `status` (choices: `active`/`at_risk`/`critical`/`inactive`), `status_updated_at`
+- `CellMember` is the single source of truth for anyone attending a cell — both members a Cell Leader adds directly and First Timers once assigned. This avoids maintaining two parallel person-records for attendance/status purposes.
+- A `FollowUpRecord` reaching `Assigned` or `Integrated` stage requires a corresponding `CellMember` (with `source=first_timer`) — enforced at API layer, not convention
+
+**Acceptance criteria:**
+- Cell Leader can create a `CellMember` with `source=existing_member` directly — no FirstTimer or FollowUpRecord involved
+- Assigning a FirstTimer to a cell auto-creates a linked `CellMember` with `source=first_timer`
+- A first-timer cannot be marked `Integrated` without a linked, active `CellMember`
+- Cell Leader can only create/view `CellMember` records within their own cell (permission-tested)
+- Inactive members remain queryable on the normal roster and can be explicitly reactivated without losing attendance or check-in history
+
+**Gate:** ✅ Required before 3.2.
+
+### Backend chunk 3.2 — Cell Group & Member API
+**Work:**
+- `POST/GET /api/cellgroups/` — create/list (Admin/Coordinator only for create)
+- `GET /api/cellgroups/{id}/members/` — list members (Cell Leader sees their own cell only; Area Leader sees their assigned cells; Admin/Coordinator see any)
+- `POST /api/cellgroups/{id}/members/` — Cell Leader adds an existing member by name/phone
+- `POST /api/cellgroups/{id}/assign-first-timer/` — assigns a FirstTimer to this cell (creates the linked `CellMember` and transitions `FollowUpRecord.stage` to `Assigned` in the same call)
+- `PATCH /api/cellmembers/{id}/status/` — mark a member inactive or reactivate them (cell-scoped leader permissions apply)
+
+**Acceptance criteria:**
+- Cell Leader adding a member appears immediately in their own roster and nowhere else
+- Assigning a first-timer is atomic — wrap in a DB transaction, partial failure (e.g. CellMember created but stage not updated) must be impossible
+- Cell Leader attempting to add/view a member in a cell that isn't theirs gets 403
+- Marking a member inactive does not remove them from the roster; reactivation preserves their complete attendance and check-in history
+
+**Gate:** ✅ Required before frontend chunk 3.2.
+
+### Frontend chunk 3.1 — Cell group directory
+**Work:**
+- List/grid view of all cell groups (name, leader, meeting schedule, member count)
+- Admin/Coordinator can create a new cell group via a form/modal
+
+**Acceptance criteria:**
+- New cell group appears in list immediately after creation
+- Cell Leader logging in sees only their own cell highlighted/accessible
+
+**Gate:** ✅ Required before 3.2.
+
+### Frontend chunk 3.2 — Add-member flow + assign-first-timer flow + roster view
+**Work:**
+- Cell Leader-facing "Add Member" form (name, phone) on their own roster page, for existing members not yet in the system
+- From the follow-up pipeline detail panel (Phase 2 chunk 2.2), "Assign to Cell" action → cell picker → confirms assignment (unchanged flow, now creates a `CellMember` behind the scenes)
+- Roster view lists all members regardless of source, with a small badge distinguishing "First Timer" so leaders know who's newer to the cell — shown only while the linked `FollowUpRecord.stage` is `Assigned`; once it reaches `Integrated`, the badge is dropped and the person displays as a regular member
+- Inactive members remain visible with an `Inactive` status and a reactivation action rather than disappearing from the roster
+
+**Acceptance criteria:**
+- Cell Leader can add a member and see them on the roster without a page reload
+- Roster clearly distinguishes first-timer-sourced members (pre-Integration) from existing/integrated members
+- Assigning from the pipeline still correctly reflects on both sides (pipeline card + roster) without a full reload
+- Moving a linked FollowUpRecord to `Integrated` removes the "First Timer" badge from that person's roster entry on next load
+- Reactivating an inactive member restores them to active status without creating a new member or losing their history
+
+**Gate:** ✅ Required before 3.3.
+
+### Backend chunk 3.3 — Leadership assignment & revocation API
+**Work:**
+- `POST /api/cellgroups/{id}/assign-leader/` — set/replace `CellGroup.leader`. Permitted for Coordinator/Admin (any cell) or the cell's assigned Area Leader (their own cells only)
+- `POST /api/cellgroups/{id}/assign-area-leader/` — set/replace `CellGroup.area_leader`. Coordinator/Admin only
+- Both are "revoke and reassign" in one call — the previous leader/area leader is simply unlinked from the cell, their user account is untouched
+
+**Acceptance criteria:**
+- Coordinator/Admin can reassign the leader or area leader of any cell
+- Area Leader can reassign the Cell Leader only for cells where they are `area_leader`; attempting this on a cell not assigned to them returns 403
+- Cell Leader has no access to either endpoint
+- Reassignment is atomic and immediately reflected in `GET /api/cellgroups/{id}/`
+
+**Gate:** ✅ Required before frontend chunk 3.3.
+
+### Frontend chunk 3.3 — Leadership management UI
+**Work:**
+- Coordinator/Admin view: list of all cell groups showing current Cell Leader + Area Leader, with a "Reassign" action for each
+- Area Leader view: list scoped to their own assigned cells, with a "Reassign Cell Leader" action only
+- Reassign action: simple user picker (filtered to users with the appropriate role) + confirm
+
+**Acceptance criteria:**
+- Coordinator reassigning a leader immediately reflects in the cell directory (Phase 3 chunk 3.1) and on that cell's roster page header
+- Area Leader only sees the reassign action for their own cells, and only for the Cell Leader role (not Area Leader)
+- Previous leader loses cell-scoped access (roster, attendance, check-ins) immediately after reassignment
+
+**Gate:** ✅ Phase 3 complete once member-add, first-timer-assign, and leadership reassignment are all tested end-to-end together.
+
+---
+
+## Phase 4 — Attendance, Status Tracking & Welfare Check-Ins
+
+### Backend chunk 4.1 — Attendance model & API
+**Work:**
+- `AttendanceRecord` model: FK to `CellMember`, meeting_date, present (boolean), recorded_by
+- `POST /api/cellgroups/{id}/attendance/` — bulk submit attendance for a given meeting date (accepts a list of member IDs + present/absent)
+- `GET /api/cellgroups/{id}/attendance/?date=` — retrieve attendance for a specific date
+
+**Acceptance criteria:**
+- Submitting attendance for a date that already has records updates rather than duplicates
+- Cell Leader can only submit attendance for their own cell (permission-tested)
+
+**Gate:** ✅ Required before 4.2.
+
+### Backend chunk 4.2 — Status engine (At-Risk / Critical)
+**Work:**
+- A service function (not a model method) that recomputes a `CellMember`'s status immediately after each attendance submission, based on consecutive absences counting back from the most recent meeting date:
+  - **3 consecutive absences → At-Risk**
+  - **6 consecutive absences → Critical**
+  - **Any recorded presence resets the streak and returns status to Active**
+- Run synchronously right after each bulk attendance submission — no Celery/async needed at MVP data volumes
+- Count only explicit `present=false` attendance records. Dates with no submitted record for the member do not count toward the absence streak.
+- Log every status transition (member, old_status, new_status, changed_at) so Phase 5 reporting can show "who changed status this week"
+
+**Acceptance criteria:**
+- Given a seeded sequence of attendance records, computed status matches the 3-record/6-record absence rule exactly — cover with parametrized tests, since this logic is easy to get off-by-one wrong
+- Missing attendance submissions do not advance an absence streak; tests must distinguish an explicit absence from no record
+- A member who returns after being At-Risk or Critical is correctly reset to Active on their next present record
+- Status transition log correctly reflects every change, in order
+
+**Gate:** ✅ Required before 4.3 and before frontend chunk 4.2.
+
+### Backend chunk 4.3 — Welfare check-in model & API
+**Work:**
+- `CareCheckIn` model: FK to `CellMember`, `checked_in_by` (FK to User), check_in_date, notes (text), `member_status_at_time` (snapshot of the member's status when the check-in was logged)
+- `POST /api/cellmembers/{id}/checkins/` — log a check-in (Cell Leader or Coordinator)
+- `GET /api/cellmembers/{id}/checkins/` — check-in history for that member
+- `GET /api/firsttimers/{id}/cell-activity/` — read-only attendance, status, and welfare check-in activity for the linked CellMember. Admin/Coordinator and the relevant Cell/Area Leader may access it within their normal scope; the Membership Lead response is capped at the first four submitted post-assignment meetings and never exposes later cell activity.
+
+**Acceptance criteria:**
+- A check-in can be logged against any member regardless of current status — not restricted to At-Risk/Critical only, leaders may log a general welfare call too
+- Check-in history displays in chronological order with the logging user attributed
+- Cell Leader can only log/view check-ins for their own cell's members
+- Membership Lead access is person-scoped and returns at most the first four chronologically submitted post-assignment meetings and their related activity; it never exposes later activity or the wider cell roster
+
+**Gate:** ✅ Required before frontend chunk 4.3.
+
+### Backend chunk 4.4 — Status-change alerts
+**Work:**
+- `Notification` model: recipient (FK to User), cell_member (FK to CellMember), notification_type (`status_at_risk` / `status_critical`), message, is_read, created_at
+- Triggered inside the status engine (chunk 4.2), only on an actual transition into At-Risk or Critical (not on every recompute) — recipients are: the member's Cell Leader, the Area Leader assigned to that cell, and every user with role Coordinator or Admin
+- Email sent alongside the in-app notification using Django's email backend, synchronously — acceptable at MVP volumes; revisit with Celery only if this becomes a real bottleneck
+- `GET /api/notifications/` — current user's notifications, most recent first
+- `PATCH /api/notifications/{id}/` — mark as read
+
+**Acceptance criteria:**
+- A member crossing into At-Risk generates exactly one notification per recipient (Cell Leader, relevant Area Leader, all Coordinators/Admins) — no duplicates on repeated recomputation
+- A member crossing into Critical generates a fresh notification (does not silently reuse the At-Risk one)
+- A member recovering to Active does not generate a new alert (out of scope for MVP — flag as a stretch item if wanted)
+- Cell Leader/Area Leader on an unrelated cell receives nothing
+
+**Gate:** ✅ Required before frontend chunk 4.4.
+
+### Frontend chunk 4.1 — Weekly attendance check-in
+**Work:**
+- Per-cell page: roster with checkbox/toggle per member for a selected meeting date
+- Submit button posts bulk attendance
+
+**Acceptance criteria:**
+- Submitted attendance persists — reloading the page for the same date shows the saved state, not a blank form
+- Cell Leader can only access this for their own cell
+- A missing submission is visibly distinct from a submitted absence and is never treated as absent by the status engine
+
+**Gate:** ✅ Required before 4.2's frontend counterpart (chunk 4.2 below).
+
+### Frontend chunk 4.2 — Status indicators on roster
+**Work:**
+- Roster view (Phase 3 chunk 3.2) shows a status badge per member: Active (no badge/neutral), At-Risk (amber), Critical (red), Inactive (muted)
+- Filter/sort roster by status so a leader can jump straight to "who needs a check-in"
+
+**Acceptance criteria:**
+- Badges update correctly and immediately after an attendance submission changes a member's status
+- Filtering by "At-Risk" or "Critical" returns the correct subset
+
+**Gate:** ✅ Required before 4.3.
+
+### Frontend chunk 4.3 — Welfare check-in logging UI
+**Work:**
+- From a member's profile/detail view, a "Log Check-in" action opens a small form (date defaults to today, notes field)
+- Member detail view shows check-in history alongside attendance history, as a combined timeline
+- First-timer detail view exposes a linked-member timeline to Membership Leads that is limited to the first four submitted post-assignment meetings, without exposing later activity or the rest of the cell roster
+
+**Acceptance criteria:**
+- Logging a check-in appears in the timeline immediately and after refresh
+- Cell Leader sees this action only for members in their own cell
+- Membership Leads see this timeline read-only and capped at the first four submitted post-assignment meetings
+
+**Gate:** ✅ Required before 4.4's frontend counterpart (below).
+
+### Frontend chunk 4.4 — Notification inbox
+**Work:**
+- Header notification icon with unread count badge
+- Dropdown/list of notifications; clicking one navigates to the relevant member's profile and marks it read
+
+**Acceptance criteria:**
+- Unread count matches actual unread notifications for the logged-in user
+- Coordinator, Area Leader, and Cell Leader each see only notifications relevant to them (verified per role)
+- Clicking a notification navigates correctly and updates the unread count
+
+**Gate:** ✅ Phase 4 complete once the full loop is verified end-to-end: 3 consecutive absences → member flips to At-Risk → Cell Leader, Area Leader, and Coordinator all receive an alert → leader logs a check-in → confirmed visible in the Phase 5 report.
+
+---
+
+## Phase 5 — Reporting Dashboard
+
+### Backend chunk 5.1 — Aggregate reporting endpoints
+**Work:**
+- `GET /api/reports/summary/` — a single aggregating endpoint (not many small ones — the dashboard needs one fast call) returning:
+  - First-timers this month, conversion funnel counts per pipeline stage, overdue follow-ups (`New`/`Contacted` for more than 7 days, measured from `stage_changed_at`)
+  - Per-cell weekly attendance rate + trailing 4-week average
+  - At-Risk and Critical member counts, both church-wide and broken down per cell
+  - Members who changed status this week (newly At-Risk, newly Critical, recovered to Active)
+  - Welfare check-in completion rate — % of currently At-Risk/Critical members who've had a check-in logged in the last 2 weeks (this surfaces leaders who need support, not just members who do)
+  - First-timer-specific retention — among assigned first-timers whose first four post-assignment cell meetings have been submitted, the percentage recorded present at all four; report incomplete four-meeting sequences as pending rather than retained/not retained
+- **Role-scoped results, same endpoint:** Coordinator/Admin get church-wide figures; Area Leader gets figures scoped to only their assigned cells; Membership Lead gets the first-timer/follow-up metrics only (no cell-level aggregate attendance/status data). Membership Leads can still open a specific first-timer's read-only cell activity, capped at that person's first four submitted post-assignment meetings. Scope is enforced server-side based on the requesting user's role, not left to the frontend to filter.
+
+**Acceptance criteria:**
+- Endpoint returns correct figures verified against seeded test data covering every metric above
+- An Area Leader's response never includes data from cells they aren't assigned to (permission-tested, not just UI-hidden)
+- A Membership Lead's summary response never includes cell-level aggregate attendance/status figures; person-level activity is exposed only through the separately permissioned first-timer detail flow and is capped at the first four submitted post-assignment meetings
+- Retention tests cover retained (present at all four), not retained (at least one submitted absence), and pending (fewer than four submitted post-assignment meetings)
+- Response time acceptable for expected data volume (a few thousand records) — no N+1 query issues (verify with Django Debug Toolbar or `assertNumQueries` in tests)
+
+**Gate:** ✅ Required before frontend chunk 5.1.
+
+### Frontend chunk 5.1 — Dashboard page
+**Work:**
+- Summary cards: total first-timers, conversion rate, overdue follow-ups, At-Risk/Critical counts
+- Simple funnel visualization across the six pipeline stages
+- Cell-by-cell comparison table (attendance rate, At-Risk/Critical counts, check-in completion rate per cell)
+- "Needs attention" list — At-Risk/Critical members with no recent check-in — linking directly into their profile (Phase 4 chunk 4.3)
+- Dashboard renders conditionally by role: Coordinator/Admin see everything church-wide; Area Leader sees the same layout pre-filtered to their assigned cells; Membership Lead sees only the first-timer/follow-up funnel, 7-day overdue-follow-up, and retention sections (no aggregate cell/attendance widgets)
+
+**Acceptance criteria:**
+- Numbers on dashboard match what's independently verifiable in the pipeline board and cell rosters
+- Clicking a "needs attention" entry navigates to the correct member profile
+- Cell-by-cell table figures match each cell's own roster/attendance data when spot-checked
+- Each role sees the correct subset of dashboard sections — verified by logging in as each of the five roles
+
+**Gate:** ✅ Phase 5 complete once dashboard figures are cross-verified against underlying data manually by QA/stakeholder — this is the page leadership will actually look at, so it needs to be trustworthy, not just functional.
+
+---
+
+## Phase 6 — Stretch (Post-MVP)
+
+Not required for the working prototype demo, but scope for the next milestone:
+
+- SMS/WhatsApp notification integration for follow-up reminders (introduces Celery + a provider like Termii or Twilio — real cost implications, confirm budget first)
+- QR-code self-registration completed directly by first-timers (distinct from the MVP's usher-operated public intake page)
+- Multi-campus/multi-tenancy support
+- CSV export of reports
+
+---
+
+## Cross-Cutting Requirements (apply to every phase)
+
+- **Backend dependency management:** use `uv` exclusively for Python dependencies and backend commands. Update and commit both `pyproject.toml` and `uv.lock` whenever dependencies change; do not introduce `requirements.txt` or ad-hoc `pip install` steps.
+- **Testing:** every protected backend endpoint needs at least a happy-path + permission-denied test before its chunk is marked complete. Public endpoints need happy-path, validation, abuse-control, forbidden-field, and confirmation-that-no-read-access-is-exposed tests.
+- **Public endpoint protection:** the unauthenticated usher intake endpoint remains free of login requirements but uses DRF throttling, strict serializer field allow-listing, request-size limits, and a honeypot or equivalent low-friction bot control. These controls must not require ushers to have Oikos accounts.
+- **CORS:** backend must allow the frontend's origin in dev and prod configs from Phase 0 onward
+- **Environment parity:** anything that works in `docker compose up` locally must work identically when deployed — no "works on my machine" config drift
+- **Git workflow:** one branch per chunk, PR against `main` only after that chunk's acceptance criteria are met — this keeps the phase gates meaningful rather than aspirational

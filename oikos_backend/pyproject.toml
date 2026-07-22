@@ -1,0 +1,29 @@
+[project]
+name = "oikos-backend"
+version = "0.1.0"
+description = "Oikos church first-timer integration and cell group management API"
+requires-python = ">=3.12,<3.13"
+dependencies = [
+    "django>=5.2,<5.3",
+    "django-cors-headers>=4.7,<5",
+    "django-environ>=0.12,<1",
+    "djangorestframework>=3.16,<3.17",
+    "gunicorn>=23,<24",
+    "psycopg2-binary>=2.9.10,<3",
+    "whitenoise>=6.9,<7",
+]
+
+[dependency-groups]
+dev = [
+    "pytest>=8.3,<9",
+    "pytest-django>=4.11,<5",
+]
+
+[tool.uv]
+package = false
+
+[tool.pytest.ini_options]
+DJANGO_SETTINGS_MODULE = "config.settings.dev"
+python_files = ["tests.py", "test_*.py", "*_tests.py"]
+testpaths = ["core", "accounts", "firsttimers", "cellgroups", "followup"]
+
