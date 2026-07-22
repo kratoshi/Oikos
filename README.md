@@ -47,8 +47,15 @@ npm run dev
 
 Vite proxies `/api` requests to the backend at `http://localhost:8000` during local development.
 
+Run frontend tests with:
+
+```sh
+npm test
+```
+
+Every backend and frontend behavior added in a build chunk must include automated tests before that chunk is marked complete.
+
 ## Project documentation
 
 - [MVP build plan](docs/Oikos_MVP_Build_Plan.md)
 - [MVP build checklist](docs/Oikos_MVP_Build_Checklist.md)
-

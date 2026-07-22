@@ -12,8 +12,13 @@ Companion checklist for [Oikos_MVP_Build_Plan.md](./Oikos_MVP_Build_Plan.md). Th
 ## Cross-cutting definition of done
 
 - [ ] The chunk's implementation matches the build plan and does not expand its scope unintentionally.
+- [ ] Every backend implementation has automated model/service/API tests appropriate to its behavior.
+- [ ] Every frontend implementation has automated page/component/hook/form/route/API-interaction tests appropriate to its behavior.
+- [ ] New frontend tests cover relevant loading, empty, success, error, role-scope, and user-action states.
 - [ ] Backend endpoints have happy-path, validation, and permission-denied tests where applicable.
 - [ ] Public endpoints have anonymous happy-path, validation, abuse-control, forbidden-field, and no-read-access tests.
+- [ ] Every bug fix includes a regression test.
+- [ ] Both `uv run pytest` and `npm test` pass before the chunk is marked complete.
 - [ ] Role and data-scope restrictions are enforced by the backend, not only hidden in the UI.
 - [ ] Relevant frontend loading, success, empty, validation, and error states work.
 - [ ] The chunk works in the Docker Compose environment without host-specific configuration.
@@ -33,6 +38,7 @@ Companion checklist for [Oikos_MVP_Build_Plan.md](./Oikos_MVP_Build_Plan.md). Th
   - [x] Confirm `uv sync` reproduces the backend environment.
   - [x] Add split development and production settings.
   - [x] Implement `GET /api/health/` with the expected response.
+  - [x] Test the health response and allowed-origin CORS behavior.
   - [x] Confirm the server starts and a clean database migrates successfully through `uv run` commands.
 
 - [x] **Backend 0.2 — Backend Dockerization**
@@ -50,13 +56,15 @@ Companion checklist for [Oikos_MVP_Build_Plan.md](./Oikos_MVP_Build_Plan.md). Th
   - [x] Configure routing, TanStack Query, Axios, and the chosen styling system.
   - [x] Add the environment-driven API client and placeholder routes.
   - [x] Confirm the frontend displays a successful backend health check.
+  - [x] Configure Vitest, React Testing Library, and the shared frontend test setup.
+  - [x] Test the placeholder routes, health API client, and rendered health states.
 
 - [x] **Frontend 0.2 — Frontend Dockerization**
   - [x] Add the frontend Dockerfile and production serving configuration.
   - [x] Add the frontend service and `/api/*` proxy to Docker Compose.
   - [x] Confirm the complete stack starts with one `docker compose up` command.
 
-- [x] **Phase 0 gate — A new developer can run the complete skeleton with Docker alone.**
+- [x] **Phase 0 gate — A new developer can run the complete skeleton with Docker alone, and both automated test suites pass.**
 
 ---
 

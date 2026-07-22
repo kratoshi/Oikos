@@ -50,6 +50,7 @@ Nothing product-related gets built until this phase is green. This phase exists 
 - `uv sync` installs the locked backend environment without errors
 - `uv run python manage.py runserver` boots with no errors
 - `/api/health/` returns 200 with expected payload
+- Automated backend tests verify the health response and configured CORS behavior
 - Apps are registered and migrate cleanly (`uv run python manage.py makemigrations` + `uv run python manage.py migrate` run with zero errors on an empty DB)
 
 **Gate:** ✅ Required before any backend chunk in Phase 1 starts.
@@ -80,6 +81,7 @@ Nothing product-related gets built until this phase is green. This phase exists 
 **Acceptance criteria:**
 - `npm run dev` boots, `/login` and `/dashboard` render placeholder content
 - API client successfully calls backend `/api/health/` and displays result on a debug page
+- Frontend tests verify the placeholder routes, health API client, and rendered health success/error states
 
 **Gate:** ✅ Required before any frontend chunk in Phase 1 starts.
 
@@ -490,7 +492,12 @@ Not required for the working prototype demo, but scope for the next milestone:
 ## Cross-Cutting Requirements (apply to every phase)
 
 - **Backend dependency management:** use `uv` exclusively for Python dependencies and backend commands. Update and commit both `pyproject.toml` and `uv.lock` whenever dependencies change; do not introduce `requirements.txt` or ad-hoc `pip install` steps.
-- **Testing:** every protected backend endpoint needs at least a happy-path + permission-denied test before its chunk is marked complete. Public endpoints need happy-path, validation, abuse-control, forbidden-field, and confirmation-that-no-read-access-is-exposed tests.
+- **Testing is mandatory on both sides:** every backend and frontend implementation must include automated tests in the same chunk/PR. A chunk is not complete when its code works manually but its new behavior is untested.
+  - **Backend:** test models, services, validation, state transitions, APIs, and permission/data-scope boundaries. Every protected endpoint needs happy-path, validation (where applicable), and permission-denied coverage. Public endpoints need anonymous happy-path, validation, abuse-control, forbidden-field, and confirmation-that-no-read-access-is-exposed tests.
+  - **Frontend:** test pages, components, hooks, forms, route guards, role-scoped rendering, API interactions, loading/empty/success/error states, and user actions introduced by the chunk. Prefer behavior-focused tests with Vitest and React Testing Library; mock only the network or boundary that is outside the unit under test.
+  - **Regression coverage:** every bug fix must add or update a test that fails before the fix and passes afterward.
+  - **Infrastructure:** validate build/configuration files with the appropriate automated commands (for example `docker compose config`, clean container builds, frontend production builds, and migration checks).
+  - **Gate:** both `uv run pytest` and `npm test` must be green, along with any chunk-specific integration/end-to-end tests, before a chunk or phase is checked off.
 - **Public endpoint protection:** the unauthenticated usher intake endpoint remains free of login requirements but uses DRF throttling, strict serializer field allow-listing, request-size limits, and a honeypot or equivalent low-friction bot control. These controls must not require ushers to have Oikos accounts.
 - **CORS:** backend must allow the frontend's origin in dev and prod configs from Phase 0 onward
 - **Environment parity:** anything that works in `docker compose up` locally must work identically when deployed — no "works on my machine" config drift
