@@ -1,0 +1,8 @@
+You have been invited to Oikos as {{ invitation.get_role_display }}.
+
+Complete your profile and create your password using this link:
+{{ accept_url }}
+
+This invitation expires on {{ invitation.expires_at|date:"F j, Y, P T" }} and can only be used once.
+
+If you were not expecting this invitation, you can ignore this email.

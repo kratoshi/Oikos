@@ -1,0 +1,14 @@
+<!doctype html>
+<html lang="en">
+  <body style="font-family: Arial, sans-serif; line-height: 1.6; color: #1f2937;">
+    <h1 style="font-size: 24px;">Welcome to Oikos</h1>
+    <p>You have been invited as {{ invitation.get_role_display }}.</p>
+    <p>
+      <a href="{{ accept_url }}" style="display: inline-block; padding: 12px 18px; background: #1f6f5f; color: #ffffff; text-decoration: none; border-radius: 6px;">
+        Accept invitation
+      </a>
+    </p>
+    <p>This invitation expires on {{ invitation.expires_at|date:"F j, Y, P T" }} and can only be used once.</p>
+    <p>If you were not expecting this invitation, you can ignore this email.</p>
+  </body>
+</html>
