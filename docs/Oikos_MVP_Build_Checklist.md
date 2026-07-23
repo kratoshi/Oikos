@@ -73,7 +73,7 @@ Companion checklist for [Oikos_MVP_Build_Plan.md](./Oikos_MVP_Build_Plan.md). Th
 ### Backend
 
 - [x] **Backend 1.1 — User model and roles**
-  - [x] Implement the custom user model with required unique email and all five defined roles.
+  - [x] Implement the custom user model with required unique email and all six defined roles, including Call Centre Member.
   - [x] Enforce valid roles through choices, manager validation, and a database constraint.
   - [x] Keep the Oikos Admin role separate from Django staff/superuser privileges.
   - [x] Register role-aware user management in Django admin.
@@ -87,15 +87,17 @@ Companion checklist for [Oikos_MVP_Build_Plan.md](./Oikos_MVP_Build_Plan.md). Th
   - [x] Implement login, refresh, and current-user endpoints.
   - [x] Implement the shared role-level permission classes.
   - [x] Verify valid login, invalid login, token refresh, and unauthenticated behavior.
-  - [x] Verify permissions for Admin, Coordinator, Membership Lead, Area Leader, and Cell Leader.
+  - [x] Separate invitation capability from first-timer pipeline capability so Call Centre Members gain pipeline access without unrelated elevated access.
+  - [x] Verify permissions for Admin, Coordinator, Membership Lead, Call Centre Member, Area Leader, and Cell Leader.
   - [x] Assign model-dependent permission classes to the Phase 3/4 chunks that own their required relationships and queryset scoping.
 
 - [x] **Backend 1.3 — User invitation and onboarding API**
   - [x] Implement `UserInvitation` with hashed single-use tokens, 7-day expiry, and pending/accepted/revoked/expired states.
   - [x] Implement scoped invitation create/list, resend, and revoke endpoints.
   - [x] Implement public token validation and invitation acceptance endpoints.
-  - [x] Allow Admin to invite every non-Admin role and Coordinator to invite Area/Cell Leaders only.
+  - [x] Allow Admin to invite every non-Admin role, Coordinator to invite Area/Cell Leaders only, and Membership Lead to invite Call Centre Members only.
   - [x] Allow Coordinators to list, resend, and revoke every Area/Cell Leader invitation regardless of inviter, without exposing higher-role invitations.
+  - [x] Allow Membership Leads to list, resend, and revoke every Call Centre Member invitation regardless of inviter, without exposing other-role invitations.
   - [x] Reject every API attempt to create or invite an Admin, including forged role values.
   - [x] Send invitation email through Resend SMTP and create the active user only after valid acceptance/profile completion.
   - [x] Test permission matrices, duplicate email, token hashing/tampering/expiry/single use, resend, revocation, email delivery, and acceptance.
@@ -115,11 +117,12 @@ Companion checklist for [Oikos_MVP_Build_Plan.md](./Oikos_MVP_Build_Plan.md). Th
   - [x] Centralize and render navigation items appropriate to each role.
   - [x] Prepare dual-responsibility Area Leaders to receive leader navigation through the `cell_leadership` capability; populate it from assignments when Cell Groups are implemented in Phase 3.
   - [x] Implement shared route guards and a stable 403 experience without treating frontend visibility as API authorization.
-  - [x] Verify the five-role navigation matrix, restricted direct URLs, Area Leader dual responsibility, and shell interactions with automated frontend tests.
+  - [x] Verify the six-role navigation matrix, restricted direct URLs, Area Leader dual responsibility, and shell interactions with automated frontend tests.
 
 - [x] **Frontend 1.3 — Invitation management and acceptance**
-  - [x] Implement Admin invitation UI for Coordinator, Membership Lead, Area Leader, and Cell Leader.
+  - [x] Implement Admin invitation UI for Coordinator, Membership Lead, Call Centre Member, Area Leader, and Cell Leader.
   - [x] Implement Coordinator invitation UI limited to Area Leader and Cell Leader.
+  - [x] Implement Membership Lead invitation UI limited to Call Centre Member.
   - [x] Implement scoped invitation history with status filtering, resend, and confirmed revoke actions for pending invitations.
   - [x] Implement public `/accept-invite` token validation and profile/password completion through a token-free API client.
   - [x] Keep invited email and role read-only during acceptance.
@@ -150,6 +153,7 @@ Companion checklist for [Oikos_MVP_Build_Plan.md](./Oikos_MVP_Build_Plan.md). Th
   - [x] Return only a generic confirmation and non-sensitive UUID reference publicly.
   - [x] Default an omitted service date to the current local date.
   - [x] Implement protected paginated list, UUID detail, filtering, stage update, and notes APIs.
+  - [x] Allow Call Centre Members to read the full pipeline, append notes, and move ordinary stages.
   - [x] Reject direct `Assigned`/`Integrated` transitions until their required Cell Group/member relationship exists.
   - [x] Return no first-timer data to Cell/Area Leaders before Phase 3 provides a real assignment scope.
   - [x] Implement the exact 7-full-day overdue boundary using `stage_changed_at`.
@@ -172,6 +176,7 @@ Companion checklist for [Oikos_MVP_Build_Plan.md](./Oikos_MVP_Build_Plan.md). Th
   - [x] Render all six pipeline stages in a responsive Kanban-style board.
   - [x] Show phone, service date, overdue state, and accurate days-in-stage on each card; add Cell Group display when Phase 3 exposes it.
   - [x] Implement persistent stage transitions for authorized users and reserve Assigned/Integrated for relationship flows.
+  - [x] Expose ordinary stage and note controls to Call Centre Members while keeping relationship transitions reserved.
   - [x] Implement the accessible detail panel and append-only notes timeline.
   - [x] Keep Cell/Area Leader stage movement read-only and prepare their scoped note UI for Phase 3 assignment data.
   - [x] Cover API contracts, role access, filters, paging, mobile stages, detail, transitions, notes, and UI states with tests.
@@ -185,19 +190,28 @@ Companion checklist for [Oikos_MVP_Build_Plan.md](./Oikos_MVP_Build_Plan.md). Th
 ### Backend
 
 - [ ] **Backend 3.1 — Cell Group and Cell Member models**
-  - [ ] Implement `CellGroup` and `CellMember` with their required fields and constraints.
+  - [ ] Implement `CellGroup`, person-level `CellMember`, and historical `CellMembership` assignment rows with their required fields and constraints.
+  - [ ] Enforce one current membership per person while preserving closed memberships and their original cell context.
   - [ ] Allow a Cell Leader to lead multiple cells and an Area Leader to supervise multiple cells.
   - [ ] Allow an Area Leader to lead only cells where that same user is the assigned Area Leader.
   - [ ] Support existing-member and first-timer member sources.
   - [ ] Require a linked active member before a first-timer can become Integrated.
+  - [ ] Store a retention epoch that restarts when an assigned first-timer moves to another cell.
   - [ ] Keep inactive members queryable and preserve their histories.
 
 - [ ] **Backend 3.2 — Cell Group and Member API**
   - [ ] Implement and test `IsAreaLeaderForCell`, `IsLeaderForCell`, and `IsLeaderForAssignedFirstTimer` against the real relationships.
   - [ ] Implement cell-group create/list and role-scoped roster APIs.
+  - [ ] Give Membership Leads and Call Centre Members basic read-only Cell Group data for assignment without roster access.
+  - [ ] Allow an Area Leader to create a cell only under their own supervision and require an eligible selected Cell Leader.
   - [ ] Implement direct existing-member creation in every cell the requesting user personally leads.
-  - [ ] Restrict first-timer Cell Group assignment/reassignment to Membership Leads, Coordinators, and Admins.
+  - [ ] Restrict first-timer Cell Group assignment/reassignment to Call Centre Members, Membership Leads, Coordinators, and Admins.
   - [ ] Implement atomic first-timer assignment and stage transition.
+  - [ ] Restrict Integration to Admin, Coordinator, and Membership Lead after validating a linked active member.
+  - [ ] Verify Call Centre Members, Cell Leaders, and Area Leaders cannot mark Integrated.
+  - [ ] Implement Area Leader bulk transfer of existing members and first-timers only between cells under their supervision.
+  - [ ] Preserve old membership/activity history and restart first-timer retention on reassignment/transfer.
+  - [ ] Return target-cell capacity warnings without blocking valid assignments or transfers.
   - [ ] Persist deduplicated email-outbox entries for the target cell's current Cell Leader and Area Leader as part of assignment.
   - [ ] Dispatch assignment emails immediately after commit through Resend; keep failed deliveries retryable without rolling back the assignment.
   - [ ] Verify unrelated leaders receive no email and reassignment notifies the newly selected cell's leaders.
@@ -220,11 +234,16 @@ Companion checklist for [Oikos_MVP_Build_Plan.md](./Oikos_MVP_Build_Plan.md). Th
 - [ ] **Frontend 3.1 — Cell group directory**
   - [ ] Display group name, leader, schedule, and member count.
   - [ ] Implement cell-group creation for Admins and Coordinators.
+  - [ ] Implement Area Leader cell creation under their own supervision with a required Cell Leader picker.
+  - [ ] Give Membership Leads and Call Centre Members a basic read-only assignment directory without roster/admin data.
   - [ ] Show Cell Leaders every cell they lead and Area Leaders all supervised cells, with leader actions marked separately.
 
 - [ ] **Frontend 3.2 — Member addition, first-timer assignment, and roster**
   - [ ] Implement direct existing-member addition.
   - [ ] Implement the pipeline-to-cell assignment flow.
+  - [ ] Show assignment/reassignment to Call Centre Members and Integration only to Admins, Coordinators, and Membership Leads.
+  - [ ] Implement Area Leader bulk transfers between supervised cells for existing and first-timer members.
+  - [ ] Warn at/over capacity without blocking confirmation and show that a transferred first-timer's retention window restarted.
   - [ ] Display source and status badges correctly.
   - [ ] Remove the First Timer badge after integration.
   - [ ] Keep inactive members visible and implement reactivation.
@@ -237,7 +256,7 @@ Companion checklist for [Oikos_MVP_Build_Plan.md](./Oikos_MVP_Build_Plan.md). Th
   - [ ] Reflect assignments immediately in directories and roster headers.
   - [ ] Explain and handle the invariant error when changing an Area Leader who also leads that cell.
 
-- [ ] **Phase 3 gate — Member addition, first-timer assignment, multi-cell leadership, supervised Area Leader dual leadership, and invariant-safe reassignment work end to end.**
+- [ ] **Phase 3 gate — Member addition, Call Centre assignment, restricted Integration, basic assignment-directory access, retention-resetting transfer, capacity warnings, Area Leader cell creation/bulk transfer, multi-cell leadership, supervised Area Leader dual leadership, and invariant-safe reassignment work end to end.**
 
 ---
 

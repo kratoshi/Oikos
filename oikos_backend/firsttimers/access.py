@@ -1,13 +1,7 @@
-from accounts.roles import UserRole
+from accounts.roles import FIRST_TIMER_PIPELINE_ROLES
 
 
-FIRST_TIMER_MANAGEMENT_ROLES = frozenset(
-    {
-        UserRole.ADMIN,
-        UserRole.COORDINATOR,
-        UserRole.MEMBERSHIP_LEAD,
-    }
-)
+FIRST_TIMER_MANAGEMENT_ROLES = frozenset(FIRST_TIMER_PIPELINE_ROLES)
 
 
 def can_manage_first_timers(user):

@@ -1,6 +1,6 @@
 from rest_framework.permissions import BasePermission
 
-from .roles import UserRole
+from .roles import FIRST_TIMER_PIPELINE_ROLES, UserRole
 
 
 class HasOikosRole(BasePermission):
@@ -29,3 +29,13 @@ class IsMembershipLeadOrAbove(HasOikosRole):
     allowed_roles = frozenset(
         {UserRole.ADMIN, UserRole.COORDINATOR, UserRole.MEMBERSHIP_LEAD}
     )
+
+
+class CanManageInvitations(HasOikosRole):
+    allowed_roles = frozenset(
+        {UserRole.ADMIN, UserRole.COORDINATOR, UserRole.MEMBERSHIP_LEAD}
+    )
+
+
+class CanManageFirstTimerPipeline(HasOikosRole):
+    allowed_roles = frozenset(FIRST_TIMER_PIPELINE_ROLES)

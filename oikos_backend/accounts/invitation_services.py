@@ -11,7 +11,11 @@ from django.template.loader import render_to_string
 from django.utils import timezone
 
 from .models import InvitationStatus, UserInvitation
-from .roles import COORDINATOR_INVITABLE_ROLES, UserRole
+from .roles import (
+    COORDINATOR_INVITABLE_ROLES,
+    MEMBERSHIP_LEAD_INVITABLE_ROLES,
+    UserRole,
+)
 
 
 class InvitationConflictError(Exception):
@@ -58,6 +62,8 @@ def invitation_queryset_for(user):
         return queryset
     if user.role == UserRole.COORDINATOR:
         return queryset.filter(role__in=COORDINATOR_INVITABLE_ROLES)
+    if user.role == UserRole.MEMBERSHIP_LEAD:
+        return queryset.filter(role__in=MEMBERSHIP_LEAD_INVITABLE_ROLES)
     return queryset.none()
 
 

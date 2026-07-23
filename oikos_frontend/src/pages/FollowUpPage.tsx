@@ -45,7 +45,8 @@ export function FollowUpPage() {
   const isManagementRole =
     user?.role === "admin" ||
     user?.role === "coordinator" ||
-    user?.role === "membership_lead";
+    user?.role === "membership_lead" ||
+    user?.role === "call_centre_member";
   const isLeaderRole =
     user?.role === "cell_leader" || user?.role === "area_leader";
   const hasFilters = Object.keys(appliedFilters).length > 0;

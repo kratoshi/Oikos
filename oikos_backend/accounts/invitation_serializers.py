@@ -8,6 +8,7 @@ from .models import UserInvitation
 from .roles import (
     COORDINATOR_INVITABLE_ROLES,
     INVITABLE_USER_ROLE_CHOICES,
+    MEMBERSHIP_LEAD_INVITABLE_ROLES,
     UserRole,
 )
 
@@ -49,6 +50,12 @@ class CreateUserInvitationSerializer(serializers.Serializer):
         }:
             raise serializers.ValidationError(
                 "Coordinators may invite only Area Leaders and Cell Leaders."
+            )
+        if user.role == UserRole.MEMBERSHIP_LEAD and value not in {
+            role.value for role in MEMBERSHIP_LEAD_INVITABLE_ROLES
+        }:
+            raise serializers.ValidationError(
+                "Membership Leads may invite only Call Centre Members."
             )
         return value
 

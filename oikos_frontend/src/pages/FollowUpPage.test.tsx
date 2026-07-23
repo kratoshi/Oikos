@@ -290,6 +290,23 @@ describe("FollowUpPage", () => {
     ).toBeDisabled();
   });
 
+  it("gives Call Centre Members pipeline stage and note controls", async () => {
+    const user = userEvent.setup();
+    authenticateAs("call_centre_member");
+    render(<FollowUpPage />);
+    await user.click(
+      screen.getAllByRole("button", {
+        name: "View follow-up details for Ada Visitor",
+      })[0],
+    );
+
+    expect(screen.getByLabelText("Move to stage")).toBeInTheDocument();
+    expect(screen.getByLabelText("Add a note")).toBeInTheDocument();
+    expect(
+      screen.getByRole("option", { name: /Integrated — use Cell Group flow/ }),
+    ).toBeDisabled();
+  });
+
   it("adds a trimmed follow-up note from the detail panel", async () => {
     const user = userEvent.setup();
     render(<FollowUpPage />);

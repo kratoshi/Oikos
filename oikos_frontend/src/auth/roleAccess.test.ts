@@ -44,7 +44,11 @@ describe("role navigation", () => {
         "User invitations",
       ],
     ],
-    ["membership_lead", ["Dashboard", "Follow-up", "Reports"]],
+    [
+      "membership_lead",
+      ["Dashboard", "Follow-up", "Reports", "User invitations"],
+    ],
+    ["call_centre_member", ["Dashboard", "Follow-up"]],
     ["area_leader", ["Dashboard", "Follow-up", "Cell groups", "Reports"]],
     ["cell_leader", ["Dashboard", "Follow-up", "Cell groups", "Attendance"]],
   ] satisfies Array<[UserRole, string[]]>)

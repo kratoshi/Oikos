@@ -3,7 +3,7 @@ from rest_framework import status
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
-from accounts.permissions import IsMembershipLeadOrAbove
+from accounts.permissions import CanManageFirstTimerPipeline
 
 from .models import FollowUpRecord
 from .permissions import CanWriteFollowUpNote
@@ -23,7 +23,7 @@ def follow_up_queryset():
 
 
 class FollowUpUpdateView(APIView):
-    permission_classes = [IsMembershipLeadOrAbove]
+    permission_classes = [CanManageFirstTimerPipeline]
 
     def patch(self, request, follow_up_id):
         follow_up = get_object_or_404(follow_up_queryset(), pk=follow_up_id)

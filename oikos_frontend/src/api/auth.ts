@@ -6,6 +6,7 @@ export type UserRole =
   | "admin"
   | "coordinator"
   | "membership_lead"
+  | "call_centre_member"
   | "area_leader"
   | "cell_leader";
 

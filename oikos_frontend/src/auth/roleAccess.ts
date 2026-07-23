@@ -4,6 +4,7 @@ export const ROLE_LABELS: Record<UserRole, string> = {
   admin: "Admin",
   coordinator: "Coordinator",
   membership_lead: "Membership Lead",
+  call_centre_member: "Call Centre Member",
   area_leader: "Area Leader",
   cell_leader: "Cell Leader",
 };
@@ -12,6 +13,7 @@ const allRoles: UserRole[] = [
   "admin",
   "coordinator",
   "membership_lead",
+  "call_centre_member",
   "area_leader",
   "cell_leader",
 ];
@@ -30,12 +32,15 @@ export interface NavigationItem {
 
 export const routeAccess = {
   dashboard: { roles: allRoles },
-  firstTimers: { roles: ["admin", "coordinator", "membership_lead"] },
+  firstTimers: {
+    roles: ["admin", "coordinator", "membership_lead", "call_centre_member"],
+  },
   followUp: {
     roles: [
       "admin",
       "coordinator",
       "membership_lead",
+      "call_centre_member",
       "area_leader",
       "cell_leader",
     ],
@@ -46,7 +51,7 @@ export const routeAccess = {
     allowAreaLeaderWithCellLeadership: true,
   },
   reports: { roles: ["admin", "coordinator", "membership_lead", "area_leader"] },
-  userInvitations: { roles: ["admin", "coordinator"] },
+  userInvitations: { roles: ["admin", "coordinator", "membership_lead"] },
   systemHealth: { roles: ["admin"] },
 } satisfies Record<string, RouteAccess>;
 

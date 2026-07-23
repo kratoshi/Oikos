@@ -85,6 +85,7 @@ describe("InvitationManagementPage", () => {
     expect(within(roleSelect).getAllByRole("option").map((option) => option.textContent)).toEqual([
       "Coordinator",
       "Membership Lead",
+      "Call Centre Member",
       "Area Leader",
       "Cell Leader",
     ]);
@@ -124,6 +125,27 @@ describe("InvitationManagementPage", () => {
         .getAllByRole("option")
         .map((option) => option.textContent),
     ).toEqual(["Area Leader", "Cell Leader"]);
+  });
+
+  it("limits a Membership Lead to Call Centre Member invitations", async () => {
+    mockedUseAuth.mockReturnValue({
+      user: {
+        id: 3,
+        username: "membership-lead",
+        email: "membership-lead@example.org",
+        first_name: "Mina",
+        last_name: "Lead",
+        role: "membership_lead",
+      },
+    });
+    renderPage();
+    await screen.findByText("leader@example.org");
+
+    expect(
+      within(screen.getByLabelText("Oikos role"))
+        .getAllByRole("option")
+        .map((option) => option.textContent),
+    ).toEqual(["Call Centre Member"]);
   });
 
   it("sends an invitation and adds it to the pending list immediately", async () => {

@@ -5,22 +5,36 @@ from django.contrib.auth.models import AnonymousUser
 from django.test import TestCase
 
 from accounts.permissions import (
+    CanManageFirstTimerPipeline,
+    CanManageInvitations,
     IsAdmin,
     IsCoordinatorOrAdmin,
     IsMembershipLeadOrAbove,
 )
-from accounts.roles import UserRole
+from accounts.roles import (
+    FIRST_TIMER_ASSIGNMENT_ROLES,
+    FIRST_TIMER_INTEGRATION_ROLES,
+    FIRST_TIMER_PIPELINE_ROLES,
+    UserRole,
+)
 
 
 class RolePermissionTests(TestCase):
     expected_permissions = {
-        UserRole.ADMIN: (True, True, True),
-        UserRole.COORDINATOR: (False, True, True),
-        UserRole.MEMBERSHIP_LEAD: (False, False, True),
-        UserRole.AREA_LEADER: (False, False, False),
-        UserRole.CELL_LEADER: (False, False, False),
+        UserRole.ADMIN: (True, True, True, True, True),
+        UserRole.COORDINATOR: (False, True, True, True, True),
+        UserRole.MEMBERSHIP_LEAD: (False, False, True, True, True),
+        UserRole.CALL_CENTRE_MEMBER: (False, False, False, False, True),
+        UserRole.AREA_LEADER: (False, False, False, False, False),
+        UserRole.CELL_LEADER: (False, False, False, False, False),
     }
-    permission_classes = (IsAdmin, IsCoordinatorOrAdmin, IsMembershipLeadOrAbove)
+    permission_classes = (
+        IsAdmin,
+        IsCoordinatorOrAdmin,
+        IsMembershipLeadOrAbove,
+        CanManageInvitations,
+        CanManageFirstTimerPipeline,
+    )
 
     @classmethod
     def setUpTestData(cls):
@@ -70,6 +84,13 @@ class RolePermissionTests(TestCase):
                 self.assertFalse(
                     permission_class().has_permission(request, view=None)
                 )
+
+    def test_call_centre_first_timer_capability_boundaries(self):
+        self.assertIn(UserRole.CALL_CENTRE_MEMBER, FIRST_TIMER_PIPELINE_ROLES)
+        self.assertIn(UserRole.CALL_CENTRE_MEMBER, FIRST_TIMER_ASSIGNMENT_ROLES)
+        self.assertNotIn(UserRole.CALL_CENTRE_MEMBER, FIRST_TIMER_INTEGRATION_ROLES)
+        self.assertNotIn(UserRole.CELL_LEADER, FIRST_TIMER_ASSIGNMENT_ROLES)
+        self.assertNotIn(UserRole.AREA_LEADER, FIRST_TIMER_ASSIGNMENT_ROLES)
 
     @staticmethod
     def _request_for(user):
