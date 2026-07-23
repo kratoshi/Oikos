@@ -75,6 +75,11 @@ class FirstTimerListCreateView(APIView):
         data = filters.validated_data
         if stage := data.get("stage"):
             queryset = queryset.filter(follow_up__stage=stage)
+        if cell_group_id := data.get("cell_group_id"):
+            queryset = queryset.filter(
+                cell_member__memberships__cell_group_id=cell_group_id,
+                cell_member__memberships__ended_at__isnull=True,
+            )
         if date_from := data.get("service_date_from"):
             queryset = queryset.filter(service_date__gte=date_from)
         if date_to := data.get("service_date_to"):

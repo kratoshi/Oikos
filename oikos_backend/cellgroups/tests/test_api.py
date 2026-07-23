@@ -671,6 +671,146 @@ class LeadershipAssignmentAPITests(CellGroupAPIBase):
 
 
 class FirstTimerAssignmentAndIntegrationAPITests(CellGroupAPIBase):
+    def test_pipeline_can_be_filtered_by_current_cell_group(self):
+        first_group = self.create_group(name="Grace Cell")
+        second_group = self.create_group(
+            name="Hope Cell",
+            leader=self.other_cell,
+            area_leader=self.other_area,
+        )
+        first = self.create_first_timer(index=1)
+        second = self.create_first_timer(index=2)
+        unassigned = self.create_first_timer(index=3)
+        self.assign(first, first_group)
+        self.assign(second, second_group)
+        self.client.force_authenticate(self.users[UserRole.CALL_CENTRE_MEMBER])
+
+        response = self.client.get(
+            reverse("firsttimers:list-create"),
+            {"cell_group_id": first_group.pk},
+        )
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertEqual(response.data["count"], 1)
+        self.assertEqual(
+            response.data["results"][0]["reference"],
+            str(first.reference),
+        )
+        self.assertNotEqual(
+            response.data["results"][0]["reference"],
+            str(unassigned.reference),
+        )
+
+    def test_cell_group_filter_uses_only_the_current_membership(self):
+        first_group = self.create_group(name="Grace Cell")
+        second_group = self.create_group(
+            name="Hope Cell",
+            leader=self.other_cell,
+            area_leader=self.other_area,
+        )
+        first_timer = self.create_first_timer()
+        self.assign(first_timer, first_group)
+        self.assign(
+            first_timer,
+            second_group,
+            user=self.users[UserRole.CALL_CENTRE_MEMBER],
+        )
+        self.client.force_authenticate(self.users[UserRole.MEMBERSHIP_LEAD])
+        url = reverse("firsttimers:list-create")
+
+        previous = self.client.get(
+            url,
+            {"cell_group_id": first_group.pk},
+        )
+        current = self.client.get(
+            url,
+            {"cell_group_id": second_group.pk},
+        )
+
+        self.assertEqual(previous.status_code, status.HTTP_200_OK)
+        self.assertEqual(previous.data["count"], 0)
+        self.assertEqual(current.data["count"], 1)
+        self.assertEqual(
+            current.data["results"][0]["reference"],
+            str(first_timer.reference),
+        )
+
+    def test_cell_and_area_leader_filters_cannot_expose_other_cells(self):
+        visible_group = self.create_group(name="Visible Cell")
+        outside_group = self.create_group(
+            name="Outside Cell",
+            leader=self.other_cell,
+            area_leader=self.other_area,
+        )
+        visible = self.create_first_timer(index=1)
+        outside = self.create_first_timer(index=2)
+        self.assign(visible, visible_group)
+        self.assign(outside, outside_group)
+        url = reverse("firsttimers:list-create")
+
+        for role in (UserRole.CELL_LEADER, UserRole.AREA_LEADER):
+            with self.subTest(role=role):
+                self.client.force_authenticate(self.users[role])
+                visible_response = self.client.get(
+                    url,
+                    {"cell_group_id": visible_group.pk},
+                )
+                outside_response = self.client.get(
+                    url,
+                    {"cell_group_id": outside_group.pk},
+                )
+                self.assertEqual(visible_response.data["count"], 1)
+                self.assertEqual(outside_response.data["count"], 0)
+
+    def test_cell_group_filter_combines_with_existing_filters(self):
+        group = self.create_group()
+        matching = self.create_first_timer(
+            index=1,
+            service_date=date(2026, 7, 19),
+        )
+        wrong_stage = self.create_first_timer(
+            index=2,
+            service_date=date(2026, 7, 19),
+        )
+        wrong_date = self.create_first_timer(
+            index=3,
+            service_date=date(2026, 7, 1),
+        )
+        for first_timer in (matching, wrong_stage, wrong_date):
+            self.assign(first_timer, group)
+        wrong_stage.follow_up.stage = FollowUpStage.CONTACTED
+        wrong_stage.follow_up.save(update_fields=("stage",))
+        self.client.force_authenticate(self.users[UserRole.ADMIN])
+
+        response = self.client.get(
+            reverse("firsttimers:list-create"),
+            {
+                "cell_group_id": group.pk,
+                "stage": FollowUpStage.ASSIGNED,
+                "service_date_from": "2026-07-10",
+            },
+        )
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertEqual(response.data["count"], 1)
+        self.assertEqual(
+            response.data["results"][0]["reference"],
+            str(matching.reference),
+        )
+
+    def test_invalid_cell_group_filters_return_validation_errors(self):
+        self.client.force_authenticate(self.users[UserRole.ADMIN])
+        url = reverse("firsttimers:list-create")
+
+        for value in ("not-an-id", "0", "-1"):
+            with self.subTest(value=value):
+                response = self.client.get(url, {"cell_group_id": value})
+                self.assertEqual(
+                    response.status_code,
+                    status.HTTP_400_BAD_REQUEST,
+                )
+                self.assertIn("cell_group_id", response.data)
+
     def test_all_assignment_roles_can_assign_first_timers(self):
         group = self.create_group()
         for index, role in enumerate(

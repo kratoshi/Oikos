@@ -47,6 +47,7 @@ class FirstTimerFilterSerializer(serializers.Serializer):
         choices=FollowUpStage.choices,
         required=False,
     )
+    cell_group_id = serializers.IntegerField(min_value=1, required=False)
     service_date_from = serializers.DateField(required=False)
     service_date_to = serializers.DateField(required=False)
     overdue = serializers.BooleanField(required=False)

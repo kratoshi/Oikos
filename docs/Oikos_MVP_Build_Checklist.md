@@ -210,6 +210,7 @@ Companion checklist for [Oikos_MVP_Build_Plan.md](./Oikos_MVP_Build_Plan.md). Th
   - [x] Implement direct existing-member creation for Cell Leaders in led cells and Area Leaders throughout supervised cells.
   - [x] Restrict first-timer Cell Group assignment/reassignment to Call Centre Members, Membership Leads, Coordinators, and Admins.
   - [x] Implement atomic, same-cell-idempotent first-timer assignment and stage transition.
+  - [x] Implement validated current-membership `cell_group_id` filtering on the first-timer pipeline without bypassing role scope.
   - [x] Restrict the dedicated Integration action to Admin, Coordinator, and Membership Lead after validating a linked active member.
   - [x] Verify Call Centre Members, Cell Leaders, and Area Leaders cannot mark Integrated.
   - [x] Implement Area Leader bulk transfer of existing members and first-timers only between cells under their supervision.

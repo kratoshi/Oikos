@@ -343,6 +343,7 @@ This is the core value proposition of Oikos — build it carefully.
 - `GET /api/cellgroups/{id}/members/` — list members (Cell Leader sees all cells they lead; Area Leader sees all supervised cells; Admin/Coordinator see any)
 - `POST /api/cellgroups/{id}/members/` — Cell Leader adds an existing member by name/phone; the supervising Area Leader can perform the same action even when another user is the assigned Cell Leader
 - `POST /api/cellgroups/{id}/assign-first-timer/` — assigns a FirstTimer to this cell (creates the linked `CellMember` and transitions `FollowUpRecord.stage` to `Assigned` in the same call)
+- Extend `GET /api/firsttimers/` with a validated `cell_group_id` filter that matches only the person's current Cell Membership and composes with the existing stage, service-date, and overdue filters without bypassing role scope.
 - Only Call Centre Members, Membership Leads, Coordinators, and Admins may assign or reassign a FirstTimer to a Cell Group. Cell Leaders and Area Leaders receive the assigned person's scoped follow-up access, but cannot perform pipeline assignment.
 - `POST /api/cellgroups/{id}/transfer-members/` — an Area Leader may bulk-transfer selected existing members and assigned first-timers from another cell only when both source and target cells are under that Area Leader's supervision. Admin/Coordinator retain church-wide authority.
 - Reassignment/transfer closes the prior current CellMembership and opens a new one atomically. A first-timer transfer resets the retention epoch and notifies the new cell's leaders; all old membership, attendance, and care history remains immutable and queryable in its original cell context.
@@ -364,6 +365,7 @@ This is the core value proposition of Oikos — build it carefully.
 - Roster responses retain the immutable member source while exposing `show_first_timer_badge=false` after Integration so the frontend can present an integrated person as a regular member
 - Area Leader cell creation rejects any other supervising Area Leader and requires an eligible selected Cell Leader; bulk transfer rejects source/target cells outside the caller's supervised set
 - Reassigning a first-timer starts a new four-meeting retention sequence while old assignment and activity history remains intact
+- Cell Group filtering returns current assignments only; a previous cell no longer matches after reassignment, and Cell/Area Leaders cannot use the filter to expose out-of-scope first-timers
 - Capacity is returned as a warning only and never causes an otherwise valid assignment or transfer to fail
 
 **Gate:** ✅ Required before frontend chunk 3.2.
