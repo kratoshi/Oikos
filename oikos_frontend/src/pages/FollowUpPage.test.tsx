@@ -8,10 +8,16 @@ import type {
   PaginatedFirstTimers,
 } from "../api/firstTimers";
 import type { UserRole } from "../api/auth";
+import type { CellGroup } from "../api/cellGroups";
+import {
+  useAssignFirstTimer,
+  useCellGroups,
+} from "../hooks/useCellGroups";
 import {
   useAddFollowUpNote,
   useFirstTimer,
   useFirstTimers,
+  useIntegrateFirstTimer,
   useUpdateFollowUpStage,
 } from "../hooks/useFirstTimers";
 import { FollowUpPage } from "./FollowUpPage";
@@ -26,14 +32,24 @@ vi.mock("../hooks/useFirstTimers", () => ({
   useFirstTimer: vi.fn(),
   useUpdateFollowUpStage: vi.fn(),
   useAddFollowUpNote: vi.fn(),
+  useIntegrateFirstTimer: vi.fn(),
+}));
+vi.mock("../hooks/useCellGroups", () => ({
+  useCellGroups: vi.fn(),
+  useAssignFirstTimer: vi.fn(),
 }));
 
 const mockedUseFirstTimers = vi.mocked(useFirstTimers);
 const mockedUseFirstTimer = vi.mocked(useFirstTimer);
 const mockedUseStageMutation = vi.mocked(useUpdateFollowUpStage);
 const mockedUseNoteMutation = vi.mocked(useAddFollowUpNote);
+const mockedUseIntegrateMutation = vi.mocked(useIntegrateFirstTimer);
+const mockedUseCellGroups = vi.mocked(useCellGroups);
+const mockedUseAssignMutation = vi.mocked(useAssignFirstTimer);
 const stageMutate = vi.fn();
 const noteMutate = vi.fn();
+const integrateMutate = vi.fn();
+const assignMutate = vi.fn();
 const fetchNextPage = vi.fn();
 const refetchList = vi.fn();
 const refetchDetail = vi.fn();
@@ -92,6 +108,28 @@ const adaDetail: FirstTimerDetail = {
       },
     ],
   },
+};
+
+const graceCell: CellGroup = {
+  id: 7,
+  name: "Grace Cell",
+  leader: {
+    id: 6,
+    username: "cell-leader",
+    first_name: "Chidi",
+    last_name: "Leader",
+  },
+  area_leader: {
+    id: 5,
+    username: "area-leader",
+    first_name: "Amara",
+    last_name: "Area",
+  },
+  meeting_day: "saturday",
+  meeting_time: "17:00:00",
+  location: "1 Oikos Way",
+  capacity: 20,
+  current_member_count: 12,
 };
 
 function authenticateAs(role: UserRole) {
@@ -174,6 +212,22 @@ describe("FollowUpPage", () => {
     mockedUseNoteMutation.mockReturnValue(
       mutation(noteMutate) as unknown as ReturnType<typeof useAddFollowUpNote>,
     );
+    mockedUseIntegrateMutation.mockReturnValue(
+      mutation(integrateMutate) as unknown as ReturnType<
+        typeof useIntegrateFirstTimer
+      >,
+    );
+    mockedUseCellGroups.mockReturnValue({
+      data: [graceCell],
+      isPending: false,
+      isError: false,
+      isSuccess: true,
+    } as unknown as ReturnType<typeof useCellGroups>);
+    mockedUseAssignMutation.mockReturnValue(
+      mutation(assignMutate) as unknown as ReturnType<
+        typeof useAssignFirstTimer
+      >,
+    );
   });
 
   it("renders all six pipeline stages and groups cards correctly", () => {
@@ -229,10 +283,26 @@ describe("FollowUpPage", () => {
       serviceDateFrom: "2026-07-01",
       serviceDateTo: "2026-07-31",
       overdue: true,
+      cellGroupId: undefined,
     });
 
     await user.click(screen.getByRole("button", { name: "Clear" }));
     expect(mockedUseFirstTimers).toHaveBeenLastCalledWith({});
+  });
+
+  it("filters the pipeline by current Cell Group", async () => {
+    const user = userEvent.setup();
+    render(<FollowUpPage />);
+
+    await user.selectOptions(screen.getByLabelText("Cell Group"), "7");
+    await user.click(screen.getByRole("button", { name: "Apply filters" }));
+
+    expect(mockedUseFirstTimers).toHaveBeenLastCalledWith({
+      serviceDateFrom: undefined,
+      serviceDateTo: undefined,
+      overdue: undefined,
+      cellGroupId: 7,
+    });
   });
 
   it("loads another page when more records are available", async () => {
@@ -305,6 +375,84 @@ describe("FollowUpPage", () => {
     expect(
       screen.getByRole("option", { name: /Integrated — use Cell Group flow/ }),
     ).toBeDisabled();
+    expect(screen.getByLabelText("Assign to Cell Group")).toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "Mark Integrated" }),
+    ).not.toBeInTheDocument();
+  });
+
+  it("assigns a first-timer and shows capacity and retention feedback", async () => {
+    const user = userEvent.setup();
+    authenticateAs("call_centre_member");
+    render(<FollowUpPage />);
+    await user.click(
+      screen.getAllByRole("button", {
+        name: "View follow-up details for Ada Visitor",
+      })[0],
+    );
+    await user.selectOptions(screen.getByLabelText("Assign to Cell Group"), "7");
+    await user.click(screen.getByRole("button", { name: "Review assignment" }));
+    await user.click(screen.getByRole("button", { name: "Confirm assignment" }));
+
+    expect(assignMutate).toHaveBeenCalledWith(
+      {
+        cellGroupId: 7,
+        firstTimerReference: ada.reference,
+      },
+      expect.objectContaining({
+        onSuccess: expect.any(Function),
+        onError: expect.any(Function),
+      }),
+    );
+    const callbacks = assignMutate.mock.calls[0][1];
+    callbacks.onSuccess({
+      member: {},
+      assigned: true,
+      reassigned: true,
+      retention_restarted: true,
+      capacity_warning: "Grace Cell has reached its capacity of 20.",
+    });
+    expect(
+      await screen.findByText(
+        "Reassignment completed. The retention sequence restarted.",
+      ),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText("Grace Cell has reached its capacity of 20."),
+    ).toBeInTheDocument();
+  });
+
+  it("allows only Integration roles to confirm Integration", async () => {
+    const user = userEvent.setup();
+    mockedUseFirstTimer.mockReturnValue(
+      detail({
+        data: {
+          ...adaDetail,
+          cell_group: graceCell,
+          follow_up: {
+            ...adaDetail.follow_up,
+            stage: "assigned",
+            stage_display: "Assigned",
+          },
+        },
+      }),
+    );
+    render(<FollowUpPage />);
+    await user.click(
+      screen.getAllByRole("button", {
+        name: "View follow-up details for Ada Visitor",
+      })[0],
+    );
+    await user.click(screen.getByRole("button", { name: "Mark Integrated" }));
+    await user.click(screen.getByRole("button", { name: "Confirm Integration" }));
+
+    expect(integrateMutate).toHaveBeenCalledWith(
+      ada.reference,
+      expect.objectContaining({
+        onSuccess: expect.any(Function),
+        onError: expect.any(Function),
+      }),
+    );
   });
 
   it("adds a trimmed follow-up note from the detail panel", async () => {
@@ -346,6 +494,10 @@ describe("FollowUpPage", () => {
       screen.getByText(/stage changes are managed by the Membership Team/),
     ).toBeInTheDocument();
     expect(screen.getByLabelText("Add a note")).toBeInTheDocument();
+    expect(screen.queryByLabelText(/Assign to Cell Group/)).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "Mark Integrated" }),
+    ).not.toBeInTheDocument();
   });
 
   it("shows the assignment-aware empty state for leaders", () => {

@@ -248,16 +248,19 @@ Companion checklist for [Oikos_MVP_Build_Plan.md](./Oikos_MVP_Build_Plan.md). Th
   - [x] Add loading, empty, retryable error, validation-error, and immediate post-creation states.
   - [x] Cover API contracts, query-cache updates, six-role access/presentation, candidate filtering, creation payloads, validation, and UI states with automated tests.
 
-- [ ] **Frontend 3.2 — Member addition, first-timer assignment, and roster**
-  - [ ] Implement direct existing-member addition.
-  - [ ] Implement the pipeline-to-cell assignment flow.
-  - [ ] Show assignment/reassignment to Call Centre Members and Integration only to Admins, Coordinators, and Membership Leads.
-  - [ ] Implement Area Leader bulk transfers between supervised cells for existing and first-timer members.
-  - [ ] Warn at/over capacity without blocking confirmation and show that a transferred first-timer's retention window restarted.
-  - [ ] Display source and status badges correctly.
-  - [ ] Remove the First Timer badge after integration.
-  - [ ] Keep inactive members visible and implement reactivation.
-  - [ ] Synchronize pipeline and roster state without a full reload.
+- [x] **Frontend 3.2 — Member addition, first-timer assignment, and roster**
+  - [x] Implement role-protected Cell Group roster routes with loading, empty, retryable error, and invalid-id states.
+  - [x] Implement direct existing-member addition for scoped roster managers.
+  - [x] Implement the confirmed pipeline-to-cell assignment and reassignment flows.
+  - [x] Show assignment/reassignment to Call Centre Members and Integration only to Admins, Coordinators, and Membership Leads.
+  - [x] Display and filter the pipeline by current Cell Group.
+  - [x] Implement Area Leader bulk transfers between supervised cells for existing and first-timer members, with church-wide Admin/Coordinator access.
+  - [x] Warn at/over capacity without blocking confirmation and show that a transferred first-timer's retention window restarted.
+  - [x] Display source and all four status badges correctly.
+  - [x] Remove the First Timer badge after integration.
+  - [x] Keep inactive members visible and implement reactivation.
+  - [x] Synchronize pipeline, details, rosters, and directory counts without a full reload.
+  - [x] Cover API contracts, route/role boundaries, member creation, assignment, Integration, status changes, transfer confirmation, capacity/retention feedback, and cache synchronization with automated tests.
 
 - [ ] **Frontend 3.3 — Leadership management**
   - [ ] Implement church-wide leadership management for Admins and Coordinators.

@@ -45,6 +45,9 @@ export const routeAccess = {
     ],
   },
   cellGroups: { roles: allRoles },
+  cellRosters: {
+    roles: ["admin", "coordinator", "area_leader", "cell_leader"],
+  },
   attendance: {
     roles: ["admin", "coordinator", "area_leader", "cell_leader"],
   },

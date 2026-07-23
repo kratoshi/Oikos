@@ -7,6 +7,7 @@ import { AppFrame } from "./components/AppFrame";
 import { DashboardPage } from "./pages/DashboardPage";
 import { AcceptInvitePage } from "./pages/AcceptInvitePage";
 import { CellGroupsPage } from "./pages/CellGroupsPage";
+import { CellGroupRosterPage } from "./pages/CellGroupRosterPage";
 import { FeaturePlaceholderPage } from "./pages/FeaturePlaceholderPage";
 import { ForbiddenPage } from "./pages/ForbiddenPage";
 import { FirstTimerIntakePage } from "./pages/FirstTimerIntakePage";
@@ -44,6 +45,12 @@ export default function App() {
           </Route>
           <Route element={<RoleRoute access={routeAccess.cellGroups} />}>
             <Route path="/cell-groups" element={<CellGroupsPage />} />
+          </Route>
+          <Route element={<RoleRoute access={routeAccess.cellRosters} />}>
+            <Route
+              path="/cell-groups/:cellGroupId"
+              element={<CellGroupRosterPage />}
+            />
           </Route>
           <Route element={<RoleRoute access={routeAccess.attendance} />}>
             <Route

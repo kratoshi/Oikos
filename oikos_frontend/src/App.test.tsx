@@ -6,8 +6,12 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import App from "./App";
 import type { UserRole } from "./api/auth";
 import {
+  useCellGroup,
   useCellGroups,
+  useCellMembers,
   useLeadershipOptions,
+  useTransferCellMembers,
+  useUpdateCellMemberStatus,
 } from "./hooks/useCellGroups";
 import { useFirstTimers } from "./hooks/useFirstTimers";
 import { useHealth } from "./hooks/useHealth";
@@ -30,14 +34,24 @@ vi.mock("./hooks/useFirstTimers", async (importOriginal) => {
 });
 vi.mock("./hooks/useCellGroups", () => ({
   useCellGroups: vi.fn(),
+  useCellGroup: vi.fn(),
+  useCellMembers: vi.fn(),
   useLeadershipOptions: vi.fn(),
   useCreateCellGroup: vi.fn(),
+  useCreateCellMember: vi.fn(),
+  useAssignFirstTimer: vi.fn(),
+  useUpdateCellMemberStatus: vi.fn(),
+  useTransferCellMembers: vi.fn(),
 }));
 
 const mockedUseHealth = vi.mocked(useHealth);
 const mockedUseFirstTimers = vi.mocked(useFirstTimers);
 const mockedUseCellGroups = vi.mocked(useCellGroups);
+const mockedUseCellGroup = vi.mocked(useCellGroup);
+const mockedUseCellMembers = vi.mocked(useCellMembers);
 const mockedUseLeadershipOptions = vi.mocked(useLeadershipOptions);
+const mockedUseStatusMutation = vi.mocked(useUpdateCellMemberStatus);
+const mockedUseTransferMutation = vi.mocked(useTransferCellMembers);
 
 function healthResult(
   overrides: Record<string, unknown> = {},
@@ -122,6 +136,44 @@ describe("application routes", () => {
       isSuccess: true,
       refetch: vi.fn(),
     } as unknown as ReturnType<typeof useLeadershipOptions>);
+    mockedUseCellGroup.mockReturnValue({
+      data: {
+        id: 7,
+        name: "Grace Cell",
+        leader: {
+          id: 1,
+          username: "cell_leader",
+          first_name: "",
+          last_name: "",
+        },
+        area_leader: null,
+        meeting_day: "saturday",
+        meeting_time: "17:00:00",
+        location: "1 Oikos Way",
+        capacity: 20,
+      },
+      isPending: false,
+      isError: false,
+      isSuccess: true,
+      error: null,
+      refetch: vi.fn(),
+    } as unknown as ReturnType<typeof useCellGroup>);
+    mockedUseCellMembers.mockReturnValue({
+      data: [],
+      isPending: false,
+      isError: false,
+      isSuccess: true,
+      error: null,
+      refetch: vi.fn(),
+    } as unknown as ReturnType<typeof useCellMembers>);
+    mockedUseStatusMutation.mockReturnValue({
+      mutate: vi.fn(),
+      isPending: false,
+    } as unknown as ReturnType<typeof useUpdateCellMemberStatus>);
+    mockedUseTransferMutation.mockReturnValue({
+      mutate: vi.fn(),
+      isPending: false,
+    } as unknown as ReturnType<typeof useTransferCellMembers>);
     authenticateAs("admin");
   });
 
@@ -253,6 +305,26 @@ describe("application routes", () => {
       expect(screen.getByText(/This is an assignment directory/)).toBeInTheDocument();
     },
   );
+
+  it("allows Cell Leaders to open a scoped roster", () => {
+    authenticateAs("cell_leader");
+    renderRoute("/cell-groups/7");
+
+    expect(
+      screen.getByRole("heading", { name: "Grace Cell" }),
+    ).toBeInTheDocument();
+  });
+
+  it("blocks assignment-directory roles from direct roster routes", () => {
+    authenticateAs("membership_lead");
+    renderRoute("/cell-groups/7");
+
+    expect(
+      screen.getByRole("heading", {
+        name: "You don’t have access to this page",
+      }),
+    ).toBeInTheDocument();
+  });
 
   it("redirects the old first-timers route to the canonical follow-up board", () => {
     renderRoute("/first-timers");

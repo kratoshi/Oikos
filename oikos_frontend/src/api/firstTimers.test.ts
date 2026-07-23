@@ -6,6 +6,7 @@ import {
   addFollowUpNote,
   createFirstTimer,
   getFirstTimer,
+  integrateFirstTimer,
   listFirstTimers,
   updateFollowUpStage,
   type CreateFirstTimerInput,
@@ -83,6 +84,7 @@ describe("first-timer API", () => {
         serviceDateFrom: "2026-07-01",
         serviceDateTo: "2026-07-31",
         overdue: true,
+        cellGroupId: 7,
       },
       2,
     );
@@ -95,6 +97,7 @@ describe("first-timer API", () => {
       service_date_from: "2026-07-01",
       service_date_to: "2026-07-31",
       overdue: true,
+      cell_group_id: 7,
     });
     expect(adapter.mock.calls[1][0].url).toBe(
       `/firsttimers/${detail.reference}/`,
@@ -109,16 +112,22 @@ describe("first-timer API", () => {
 
     await updateFollowUpStage(14, "contacted");
     await addFollowUpNote(14, "Called and welcomed.");
+    await integrateFirstTimer("a6f81731-2288-4e4b-8ab4-ab68bcd9c347");
 
     expect(
       adapter.mock.calls.map(([config]) => [
         config.method,
         config.url,
-        JSON.parse(config.data as string),
+        config.data ? JSON.parse(config.data as string) : undefined,
       ]),
     ).toEqual([
       ["patch", "/followup/14/", { stage: "contacted" }],
       ["post", "/followup/14/notes/", { body: "Called and welcomed." }],
+      [
+        "post",
+        "/firsttimers/a6f81731-2288-4e4b-8ab4-ab68bcd9c347/integrate/",
+        undefined,
+      ],
     ]);
   });
 });

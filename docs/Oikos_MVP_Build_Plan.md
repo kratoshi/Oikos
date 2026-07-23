@@ -386,10 +386,12 @@ This is the core value proposition of Oikos — build it carefully.
 
 ### Frontend chunk 3.2 — Add-member flow + assign-first-timer flow + roster view
 **Work:**
-- Cell Leader-facing "Add Member" form (name, phone) on each roster page they lead, for existing members not yet in the system
+- `/cell-groups/{id}` roster route for Admin/Coordinator and the assigned Cell/Area Leaders; Membership Leads and Call Centre Members retain assignment-directory access without roster access
+- Cell Leader-facing "Add Member" form (name, phone) on each roster page they lead, for existing members not yet in the system. Supervising Area Leaders receive the same action throughout their cells, while Admin/Coordinator may act church-wide.
 - From the follow-up pipeline detail panel (Phase 2 chunk 2.2), "Assign to Cell" action → cell picker → confirms assignment (unchanged flow, now creates a `CellMember` behind the scenes)
 - Show assignment/reassignment controls to Call Centre Members, Membership Leads, Coordinators, and Admins; show Integration only to Membership Leads, Coordinators, and Admins
-- Area Leader roster tools include bulk transfer of selected existing members and first-timers between two supervised cells, with a required target cell
+- Add current Cell Group display and filtering to the follow-up pipeline using the current-membership backend filter
+- Area Leader roster tools include bulk transfer of selected existing members and first-timers between two supervised cells, with a required target cell. Admin/Coordinator receive the same transfer control church-wide.
 - Roster view lists all members regardless of source, with a small badge distinguishing "First Timer" so leaders know who's newer to the cell — shown only while the linked `FollowUpRecord.stage` is `Assigned`; once it reaches `Integrated`, the badge is dropped and the person displays as a regular member
 - Inactive members remain visible with an `Inactive` status and a reactivation action rather than disappearing from the roster
 

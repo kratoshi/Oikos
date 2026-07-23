@@ -3,9 +3,15 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { apiClient } from "./client";
 import {
+  assignFirstTimer,
+  createCellMember,
   createCellGroup,
+  getCellGroup,
   listCellGroups,
+  listCellMembers,
   listLeadershipOptions,
+  transferCellMembers,
+  updateCellMemberStatus,
   type CellGroup,
   type CreateCellGroupInput,
 } from "./cellGroups";
@@ -69,5 +75,66 @@ describe("Cell Group API", () => {
     expect(config.method).toBe("post");
     expect(config.url).toBe("/cellgroups/");
     expect(JSON.parse(config.data as string)).toEqual(input);
+  });
+
+  it("uses the detail, roster, and direct-member endpoints", async () => {
+    const adapter = vi.fn(async (config: InternalAxiosRequestConfig) =>
+      response(config, {}),
+    );
+    apiClient.defaults.adapter = adapter;
+
+    await getCellGroup(7);
+    await listCellMembers(7);
+    await createCellMember(7, { name: "Ada Member", phone: "0801" });
+
+    expect(
+      adapter.mock.calls.map(([config]) => [
+        config.method,
+        config.url,
+        config.data ? JSON.parse(config.data as string) : undefined,
+      ]),
+    ).toEqual([
+      ["get", "/cellgroups/7/", undefined],
+      ["get", "/cellgroups/7/members/", undefined],
+      [
+        "post",
+        "/cellgroups/7/members/",
+        { name: "Ada Member", phone: "0801" },
+      ],
+    ]);
+  });
+
+  it("uses the assignment, status, and bulk-transfer contracts", async () => {
+    const adapter = vi.fn(async (config: InternalAxiosRequestConfig) =>
+      response(config, {}),
+    );
+    apiClient.defaults.adapter = adapter;
+
+    await assignFirstTimer(7, "a6f81731-2288-4e4b-8ab4-ab68bcd9c347");
+    await updateCellMemberStatus(14, "inactive");
+    await transferCellMembers(9, [14, 15]);
+
+    expect(
+      adapter.mock.calls.map(([config]) => [
+        config.method,
+        config.url,
+        JSON.parse(config.data as string),
+      ]),
+    ).toEqual([
+      [
+        "post",
+        "/cellgroups/7/assign-first-timer/",
+        {
+          first_timer_reference:
+            "a6f81731-2288-4e4b-8ab4-ab68bcd9c347",
+        },
+      ],
+      ["patch", "/cellmembers/14/status/", { status: "inactive" }],
+      [
+        "post",
+        "/cellgroups/9/transfer-members/",
+        { member_ids: [14, 15] },
+      ],
+    ]);
   });
 });

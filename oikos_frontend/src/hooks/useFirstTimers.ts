@@ -9,6 +9,7 @@ import {
   addFollowUpNote,
   createFirstTimer,
   getFirstTimer,
+  integrateFirstTimer,
   listFirstTimers,
   updateFollowUpStage,
   type CreateFirstTimerInput,
@@ -89,5 +90,22 @@ export function useAddFollowUpNote() {
       queryClient.invalidateQueries({
         queryKey: firstTimerKeys.detail(input.reference),
       }),
+  });
+}
+
+export function useIntegrateFirstTimer() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (reference: string) => integrateFirstTimer(reference),
+    onSuccess: (updated) => {
+      queryClient.setQueryData(
+        firstTimerKeys.detail(updated.reference),
+        updated,
+      );
+      return Promise.all([
+        queryClient.invalidateQueries({ queryKey: firstTimerKeys.lists() }),
+        queryClient.invalidateQueries({ queryKey: ["cell-groups"] }),
+      ]);
+    },
   });
 }

@@ -1,4 +1,5 @@
 import { useMemo, useState, type FormEvent } from "react";
+import { Link } from "react-router-dom";
 
 import { apiErrorMessage, apiFieldErrors } from "../api/errors";
 import type {
@@ -155,6 +156,14 @@ function CellGroupCard({
             ? `Capacity: ${cellGroup.capacity}`
             : `${memberCount} of ${cellGroup.capacity} capacity`}
         </p>
+      )}
+      {!["membership_lead", "call_centre_member"].includes(user.role) && (
+        <Link
+          to={`/cell-groups/${cellGroup.id}`}
+          className="mt-5 inline-flex w-fit rounded-full bg-emerald-50 px-4 py-2.5 text-sm font-bold text-emerald-800 transition hover:bg-emerald-100"
+        >
+          View roster
+        </Link>
       )}
     </article>
   );
