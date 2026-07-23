@@ -289,17 +289,19 @@ This is the core value proposition of Oikos — build it carefully.
 
 ### Frontend chunk 2.2 — Follow-up pipeline (Kanban-style board)
 **Work:**
+- Use `/follow-up` as the canonical pipeline route, redirect the previous `/first-timers` route there for management roles, and expose one non-duplicated navigation entry
 - Board view with columns per stage: New → Contacted → Visited/Called → Assigned → Integrated → Inactive/Lost
 - Cards show first-timer name, phone, current Cell Group when assigned, and days-in-stage
-- Drag-and-drop or button-based stage transition
+- Accessible button/select-based stage transition, suitable for keyboard and mobile use
 - Click into card → detail panel with notes timeline + "add note" input
+- Desktop uses horizontally scrollable columns; mobile uses stage tabs and one readable column at a time
 
 **Acceptance criteria:**
 - Moving a card updates stage via API and persists on page refresh
 - Notes added in detail panel appear in timeline immediately and after refresh
 - Cell Leaders can view the board and append notes only for first-timers assigned to cells they lead. Area Leaders receive the same note-writing access across every supervised cell. Both roles remain read-only for stage movement, and unassigned or out-of-scope first-timers are never returned by the API.
 
-**Gate:** ✅ Phase 2 complete once this, chunk 2.1, and both backend chunks are green together (full create → move stage → note flow tested end-to-end, not just unit-tested in isolation).
+**Gate:** ✅ Phase 2 complete once this, chunk 2.1, and both backend chunks are green together (full create → board visibility → move stage → add note → detail reload flow tested end-to-end, not just unit-tested in isolation). Cell/Area Leader data activation remains a Phase 3 relationship test.
 
 ---
 

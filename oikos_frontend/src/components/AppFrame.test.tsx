@@ -87,7 +87,6 @@ describe("AppFrame", () => {
     );
 
     const navigation = screen.getByRole("navigation", { name: "Main navigation" });
-    expect(within(navigation).getByRole("link", { name: "First-timers" })).toBeVisible();
     expect(within(navigation).getByRole("link", { name: "Follow-up" })).toBeVisible();
     expect(within(navigation).getByRole("link", { name: "Reports" })).toBeVisible();
     expect(within(navigation).queryByRole("link", { name: "Cell groups" })).toBeNull();

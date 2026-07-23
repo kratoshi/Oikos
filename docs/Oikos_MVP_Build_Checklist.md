@@ -167,14 +167,16 @@ Companion checklist for [Oikos_MVP_Build_Plan.md](./Oikos_MVP_Build_Plan.md). Th
   - [x] Confirm successful submissions appear immediately to authorized pipeline users.
   - [x] Cover API payloads, accessibility, validation, loading, field/network errors, success privacy, and repeat intake with frontend tests.
 
-- [ ] **Frontend 2.2 — Follow-up pipeline board**
-  - [ ] Render all six pipeline stages in a Kanban-style board.
-  - [ ] Show phone, current Cell Group when assigned, and accurate days-in-stage on each card.
-  - [ ] Implement persistent stage transitions for authorized users.
-  - [ ] Implement the detail panel and append-only notes timeline.
-  - [ ] After Phase 3 assignment, let Cell Leaders append notes for first-timers in cells they lead and Area Leaders append notes across supervised cells; keep stage movement read-only for both roles.
+- [x] **Frontend 2.2 — Follow-up pipeline board**
+  - [x] Consolidate the management journey on canonical `/follow-up` navigation.
+  - [x] Render all six pipeline stages in a responsive Kanban-style board.
+  - [x] Show phone, service date, overdue state, and accurate days-in-stage on each card; add Cell Group display when Phase 3 exposes it.
+  - [x] Implement persistent stage transitions for authorized users and reserve Assigned/Integrated for relationship flows.
+  - [x] Implement the accessible detail panel and append-only notes timeline.
+  - [x] Keep Cell/Area Leader stage movement read-only and prepare their scoped note UI for Phase 3 assignment data.
+  - [x] Cover API contracts, role access, filters, paging, mobile stages, detail, transitions, notes, and UI states with tests.
 
-- [ ] **Phase 2 gate — Public intake → New pipeline record → stage transition → note works end to end.**
+- [x] **Phase 2 gate — Public intake → New pipeline record → board visibility → stage transition → note → detail reload works end to end.**
 
 ---
 

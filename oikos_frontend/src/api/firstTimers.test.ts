@@ -3,9 +3,15 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { apiClient } from "./client";
 import {
+  addFollowUpNote,
   createFirstTimer,
+  getFirstTimer,
+  listFirstTimers,
+  updateFollowUpStage,
   type CreateFirstTimerInput,
   type CreateFirstTimerResponse,
+  type FirstTimerDetail,
+  type PaginatedFirstTimers,
 } from "./firstTimers";
 
 function response<T>(config: InternalAxiosRequestConfig, data: T): AxiosResponse<T> {
@@ -51,5 +57,68 @@ describe("first-timer API", () => {
     expect(config.method).toBe("post");
     expect(config.url).toBe("/firsttimers/");
     expect(JSON.parse(config.data as string)).toEqual(input);
+  });
+
+  it("uses the protected list and UUID detail contracts", async () => {
+    const listResult: PaginatedFirstTimers = {
+      count: 0,
+      next: null,
+      previous: null,
+      results: [],
+    };
+    const detail = {
+      reference: "a6f81731-2288-4e4b-8ab4-ab68bcd9c347",
+      name: "Ada Visitor",
+      phone: "08012345678",
+    } as FirstTimerDetail;
+    const adapter = vi.fn(async (config: InternalAxiosRequestConfig) =>
+      response(config, config.url?.endsWith("/") && config.url.includes(detail.reference)
+        ? detail
+        : listResult),
+    );
+    apiClient.defaults.adapter = adapter;
+
+    await listFirstTimers(
+      {
+        serviceDateFrom: "2026-07-01",
+        serviceDateTo: "2026-07-31",
+        overdue: true,
+      },
+      2,
+    );
+    await getFirstTimer(detail.reference);
+
+    expect(adapter.mock.calls[0][0].url).toBe("/firsttimers/");
+    expect(adapter.mock.calls[0][0].params).toEqual({
+      page: 2,
+      page_size: 100,
+      service_date_from: "2026-07-01",
+      service_date_to: "2026-07-31",
+      overdue: true,
+    });
+    expect(adapter.mock.calls[1][0].url).toBe(
+      `/firsttimers/${detail.reference}/`,
+    );
+  });
+
+  it("sends only stage and note fields to follow-up mutation endpoints", async () => {
+    const adapter = vi.fn(async (config: InternalAxiosRequestConfig) =>
+      response(config, {}),
+    );
+    apiClient.defaults.adapter = adapter;
+
+    await updateFollowUpStage(14, "contacted");
+    await addFollowUpNote(14, "Called and welcomed.");
+
+    expect(
+      adapter.mock.calls.map(([config]) => [
+        config.method,
+        config.url,
+        JSON.parse(config.data as string),
+      ]),
+    ).toEqual([
+      ["patch", "/followup/14/", { stage: "contacted" }],
+      ["post", "/followup/14/notes/", { body: "Called and welcomed." }],
+    ]);
   });
 });

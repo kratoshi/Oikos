@@ -9,6 +9,7 @@ import { AcceptInvitePage } from "./pages/AcceptInvitePage";
 import { FeaturePlaceholderPage } from "./pages/FeaturePlaceholderPage";
 import { ForbiddenPage } from "./pages/ForbiddenPage";
 import { FirstTimerIntakePage } from "./pages/FirstTimerIntakePage";
+import { FollowUpPage } from "./pages/FollowUpPage";
 import { HealthPage } from "./pages/HealthPage";
 import { InvitationManagementPage } from "./pages/InvitationManagementPage";
 import { LoginPage } from "./pages/LoginPage";
@@ -34,28 +35,11 @@ export default function App() {
           <Route element={<RoleRoute access={routeAccess.firstTimers} />}>
             <Route
               path="/first-timers"
-              element={
-                <FeaturePlaceholderPage
-                  eyebrow="Integration pipeline"
-                  title="First-timers"
-                  description="Capture, organize, and guide new visitors through follow-up and Cell Group assignment."
-                  phase="Phase 2"
-                />
-              }
+              element={<Navigate to="/follow-up" replace />}
             />
           </Route>
           <Route element={<RoleRoute access={routeAccess.followUp} />}>
-            <Route
-              path="/follow-up"
-              element={
-                <FeaturePlaceholderPage
-                  eyebrow="Care workflow"
-                  title="Follow-up"
-                  description="See the people who need contact, record progress, and keep every handoff visible."
-                  phase="Phase 2"
-                />
-              }
-            />
+            <Route path="/follow-up" element={<FollowUpPage />} />
           </Route>
           <Route element={<RoleRoute access={routeAccess.cellGroups} />}>
             <Route
