@@ -135,18 +135,21 @@ Companion checklist for [Oikos_MVP_Build_Plan.md](./Oikos_MVP_Build_Plan.md). Th
 
 ### Backend
 
-- [ ] **Backend 2.1 — First Timer and Follow-Up models**
-  - [ ] Implement `FirstTimer`, `FollowUpRecord`, and `FollowUpNote`.
-  - [ ] Support anonymous and authenticated intake sources.
-  - [ ] Auto-create a `New` follow-up record through the service layer.
-  - [ ] Implement canonical stages, including `Visited/Called` and `Inactive/Lost`.
-  - [ ] Track stage age independently with `stage_changed_at`.
+- [x] **Backend 2.1 — First Timer and Follow-Up models**
+  - [x] Implement `FirstTimer`, `FollowUpRecord`, and `FollowUpNote`.
+  - [x] Add a non-sensitive UUID submission reference and allow shared phone numbers.
+  - [x] Support anonymous and authenticated intake sources.
+  - [x] Auto-create a `New` follow-up record through the transactional service layer.
+  - [x] Implement canonical stages, including `Visited/Called` and `Inactive/Lost`.
+  - [x] Track stage age independently with `stage_changed_at`.
+  - [x] Cover models, constraints, service atomicity, transitions, and notes with tests.
 
 - [ ] **Backend 2.2 — First Timer and Follow-Up API**
   - [ ] Implement unauthenticated, create-only `POST /api/firsttimers/`.
   - [ ] Reject client-supplied workflow, ownership, and internal source fields.
   - [ ] Return only a generic confirmation and non-sensitive reference publicly.
-  - [ ] Implement protected list, detail, filtering, stage update, reassignment, and notes APIs.
+  - [ ] Implement protected list, detail, filtering, stage update, and notes APIs.
+  - [ ] Reject direct `Assigned`/`Integrated` transitions until their required Cell Group/member relationship exists.
   - [ ] Enforce read-only follow-up access across every cell a user leads, including eligible Area Leaders acting as Cell Leader.
   - [ ] Implement the 7-day overdue rule using `stage_changed_at`.
   - [ ] Verify anonymous callers cannot read or modify stored records.
@@ -188,7 +191,11 @@ Companion checklist for [Oikos_MVP_Build_Plan.md](./Oikos_MVP_Build_Plan.md). Th
   - [ ] Implement and test `IsAreaLeaderForCell`, `IsLeaderForCell`, and `IsLeaderForAssignedFirstTimer` against the real relationships.
   - [ ] Implement cell-group create/list and role-scoped roster APIs.
   - [ ] Implement direct existing-member creation in every cell the requesting user personally leads.
+  - [ ] Restrict first-timer Cell Group assignment/reassignment to Membership Leads, Coordinators, and Admins.
   - [ ] Implement atomic first-timer assignment and stage transition.
+  - [ ] Persist deduplicated email-outbox entries for the target cell's current Cell Leader and Area Leader as part of assignment.
+  - [ ] Dispatch assignment emails immediately after commit through Resend; keep failed deliveries retryable without rolling back the assignment.
+  - [ ] Verify unrelated leaders receive no email and reassignment notifies the newly selected cell's leaders.
   - [ ] Implement member inactivation and reactivation without history loss.
   - [ ] Verify multi-cell Cell Leader access and Area Leader dual-leadership boundaries server-side.
 

@@ -232,9 +232,10 @@ This is the core value proposition of Oikos — build it carefully.
 
 ### Backend chunk 2.1 — First Timer & Follow-Up models
 **Work:**
-- `FirstTimer` model: name, phone, email (optional), address (optional), service_date, how_heard (optional), invited_by (optional), `created_by` (nullable FK to User for authenticated submissions), `intake_source` (`public_usher` / `authenticated_staff`)
-- `FollowUpRecord` model: FK to FirstTimer, `stage` (choices: `new`/`contacted`/`visited_called`/`assigned`/`integrated`/`inactive`, with `visited_called` displayed as "Visited/Called" and `inactive` displayed as "Inactive/Lost"), `assigned_to` (FK to User), `notes` (text, append-only log preferred over single field — see below), `stage_changed_at`, `updated_at`
+- `FirstTimer` model: non-sensitive UUID submission reference, name, phone, email (optional), address (optional), service_date, how_heard (optional), invited_by (optional free-text name), `created_by` (nullable FK to User for authenticated submissions), `intake_source` (`public_usher` / `authenticated_staff`)
+- `FollowUpRecord` model: one-to-one link to FirstTimer, `stage` (choices: `new`/`contacted`/`visited_called`/`assigned`/`integrated`/`inactive`, with `visited_called` displayed as "Visited/Called" and `inactive` displayed as "Inactive/Lost"), `stage_changed_at`, `created_at`, `updated_at`
 - `FollowUpNote` model (separate from FollowUpRecord): timestamped notes tied to a follow-up record, authored by a user — gives a proper activity timeline instead of one overwritable notes field
+- A first-timer is assigned to a Cell Group, not to an individual follow-up owner. That relationship is introduced through `CellMember` in Phase 3; there is no `assigned_to` user field on `FollowUpRecord`.
 
 **Acceptance criteria:**
 - Creating a `FirstTimer` auto-creates a `FollowUpRecord` in `New` stage (via signal or service-layer call, not silently in the model's `save()`)
@@ -248,18 +249,19 @@ This is the core value proposition of Oikos — build it carefully.
 ### Backend chunk 2.2 — First Timer & Follow-Up API
 **Work:**
 - `POST /api/firsttimers/` — unauthenticated create (`AllowAny`) for the public usher form; authenticated Membership Leads/Coordinators/Admins may use the same endpoint
-- `GET /api/firsttimers/` — list with filters (stage, date range, assigned_to)
+- `GET /api/firsttimers/` — list with filters (stage and date range; Cell Group filtering is added once assignment exists in Phase 3)
 - `GET /api/firsttimers/{id}/` — detail, includes follow-up record + notes timeline
-- `PATCH /api/followup/{id}/` — update stage / reassign
+- `PATCH /api/followup/{id}/` — update ordinary follow-up stages. Direct transitions to `Assigned` are rejected until the Phase 3 Cell Group assignment endpoint can create the linked member atomically; `Integrated` always requires a linked active member.
 - `POST /api/followup/{id}/notes/` — add a note
 
 **Acceptance criteria:**
-- `POST /api/firsttimers/` requires no account or token and accepts only intake fields. It must not accept client-supplied workflow or ownership fields such as `stage`, `assigned_to`, `created_by`, or `intake_source`.
-- All non-create operations remain protected. Stage-change, reassignment, and note endpoints enforce `IsMembershipLeadOrAbove`; Cell Leaders and Area Leaders cannot create or edit first-timers.
+- `POST /api/firsttimers/` requires no account or token and accepts only intake fields. It must not accept client-supplied workflow or ownership fields such as `stage`, `created_by`, `intake_source`, or `reference`.
+- All non-create operations remain protected. Stage-change and note endpoints enforce `IsMembershipLeadOrAbove`; Cell Leaders and Area Leaders cannot create or edit first-timers.
 - The create response contains only a generic success message and a non-sensitive submission reference; it never returns or reveals another first-timer's data
 - Anonymous callers cannot list, retrieve, update, or delete first-timer or follow-up records
 - Cell Leaders have read-only list/detail access to first-timers assigned to any cell they lead. Area Leaders receive the same leader access only for supervised cells where they are also the assigned Cell Leader; area oversight alone does not grant follow-up-board access.
 - List endpoint supports filtering by stage and returns correct counts
+- The general follow-up update endpoint cannot mark an unassigned person `Assigned` or `Integrated`; those relationship-dependent transitions are enforced through the Phase 3 assignment/integration flow
 - Overdue filtering uses more than 7 days in `New` or `Contacted`, based on `stage_changed_at`
 - Adding a note appends to timeline without overwriting previous notes
 - Automated tests cover anonymous creation, validation failures, forbidden internal fields, protected read/update operations, authenticated management flows, filtering, notes, and role permissions (this module is the product's core — do not skip test coverage here)
@@ -286,7 +288,7 @@ This is the core value proposition of Oikos — build it carefully.
 ### Frontend chunk 2.2 — Follow-up pipeline (Kanban-style board)
 **Work:**
 - Board view with columns per stage: New → Contacted → Visited/Called → Assigned → Integrated → Inactive/Lost
-- Cards show first-timer name, phone, assigned follow-up owner, days-in-stage
+- Cards show first-timer name, phone, current Cell Group when assigned, and days-in-stage
 - Drag-and-drop or button-based stage transition
 - Click into card → detail panel with notes timeline + "add note" input
 
@@ -325,11 +327,15 @@ This is the core value proposition of Oikos — build it carefully.
 - `GET /api/cellgroups/{id}/members/` — list members (Cell Leader sees all cells they lead; Area Leader sees all supervised cells; Admin/Coordinator see any)
 - `POST /api/cellgroups/{id}/members/` — Cell Leader adds an existing member by name/phone
 - `POST /api/cellgroups/{id}/assign-first-timer/` — assigns a FirstTimer to this cell (creates the linked `CellMember` and transitions `FollowUpRecord.stage` to `Assigned` in the same call)
+- Only Membership Leads, Coordinators, and Admins may assign or reassign a FirstTimer to a Cell Group. Cell Leaders and Area Leaders receive the assigned person's scoped follow-up access, but cannot perform the assignment.
+- The assignment transaction writes one email-outbox entry for each current Cell Leader and Area Leader of the target cell, deduplicated by recipient when one user holds both responsibilities. Dispatch starts immediately after the transaction commits using the configured email sender (Resend in deployed environments).
 - `PATCH /api/cellmembers/{id}/status/` — mark a member inactive or reactivate them (cell-scoped leader permissions apply)
 
 **Acceptance criteria:**
 - A Cell Leader adding a member sees that person immediately in the correct led cell roster and nowhere else
 - Assigning a first-timer is atomic — wrap in a DB transaction, partial failure (e.g. CellMember created but stage not updated) must be impossible
+- A successful assignment emails the target cell's current Cell Leader and Area Leader exactly once each; no leader from another cell is notified. Reassignment notifies the leaders of the newly selected cell.
+- Email delivery starts only after the assignment commits. A provider failure does not roll back or duplicate the assignment; the outbox entry records the failed/pending delivery so it can be retried safely.
 - A Cell Leader attempting to add/view a member in a cell they do not lead gets 403; an Area Leader attempting a Cell-Leader-only write in a supervised cell they do not personally lead also gets 403
 - Marking a member inactive does not remove them from the roster; reactivation preserves their complete attendance and check-in history
 
