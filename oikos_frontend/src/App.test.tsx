@@ -4,7 +4,7 @@ import { MemoryRouter } from "react-router-dom";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import App from "./App";
-import type { UserCapability, UserRole } from "./api/auth";
+import type { UserRole } from "./api/auth";
 import { useFirstTimers } from "./hooks/useFirstTimers";
 import { useHealth } from "./hooks/useHealth";
 
@@ -55,7 +55,7 @@ function renderRoute(path: string) {
   );
 }
 
-function authenticateAs(role: UserRole, capabilities?: UserCapability[]) {
+function authenticateAs(role: UserRole) {
   mockedUseAuth.mockReturnValue({
     user: {
       id: 1,
@@ -64,7 +64,6 @@ function authenticateAs(role: UserRole, capabilities?: UserCapability[]) {
       first_name: "",
       last_name: "",
       role,
-      capabilities,
     },
     status: "authenticated",
     isAuthenticated: true,
@@ -203,6 +202,15 @@ describe("application routes", () => {
 
     expect(
       screen.getByRole("heading", { name: "Follow-up pipeline" }),
+    ).toBeInTheDocument();
+  });
+
+  it("allows every Area Leader to open attendance for supervised cells", () => {
+    authenticateAs("area_leader");
+    renderRoute("/attendance");
+
+    expect(
+      screen.getByRole("heading", { name: "Attendance" }),
     ).toBeInTheDocument();
   });
 

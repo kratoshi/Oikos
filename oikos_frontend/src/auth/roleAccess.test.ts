@@ -1,9 +1,9 @@
 import { describe, expect, it } from "vitest";
 
-import type { CurrentUser, UserCapability, UserRole } from "../api/auth";
+import type { CurrentUser, UserRole } from "../api/auth";
 import { navigationFor } from "./roleAccess";
 
-function user(role: UserRole, capabilities?: UserCapability[]): CurrentUser {
+function user(role: UserRole): CurrentUser {
   return {
     id: 1,
     username: role,
@@ -11,12 +11,11 @@ function user(role: UserRole, capabilities?: UserCapability[]): CurrentUser {
     first_name: "",
     last_name: "",
     role,
-    capabilities,
   };
 }
 
-function labelsFor(role: UserRole, capabilities?: UserCapability[]) {
-  return navigationFor(user(role, capabilities)).map((item) => item.label);
+function labelsFor(role: UserRole) {
+  return navigationFor(user(role)).map((item) => item.label);
 }
 
 describe("role navigation", () => {
@@ -49,15 +48,18 @@ describe("role navigation", () => {
       ["Dashboard", "Follow-up", "Reports", "User invitations"],
     ],
     ["call_centre_member", ["Dashboard", "Follow-up"]],
-    ["area_leader", ["Dashboard", "Follow-up", "Cell groups", "Reports"]],
+    [
+      "area_leader",
+      ["Dashboard", "Follow-up", "Cell groups", "Attendance", "Reports"],
+    ],
     ["cell_leader", ["Dashboard", "Follow-up", "Cell groups", "Attendance"]],
   ] satisfies Array<[UserRole, string[]]>)
     ("shows only the %s navigation", (role, expectedLabels) => {
       expect(labelsFor(role)).toEqual(expectedLabels);
     });
 
-  it("adds leader work for an Area Leader who personally leads a cell", () => {
-    expect(labelsFor("area_leader", ["cell_leadership"])).toEqual([
+  it("gives every Area Leader the Cell Leader work for supervised cells", () => {
+    expect(labelsFor("area_leader")).toEqual([
       "Dashboard",
       "Follow-up",
       "Cell groups",

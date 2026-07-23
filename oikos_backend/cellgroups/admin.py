@@ -1,6 +1,6 @@
 from django.contrib import admin
 
-from .models import CellGroup, CellMember, CellMembership
+from .models import AssignmentEmail, CellGroup, CellMember, CellMembership
 
 
 @admin.register(CellGroup)
@@ -54,3 +54,42 @@ class CellMembershipAdmin(admin.ModelAdmin):
     search_fields = ("member__name", "member__phone", "cell_group__name")
     autocomplete_fields = ("member", "cell_group", "ended_by")
     readonly_fields = ("created_at",)
+
+
+@admin.register(AssignmentEmail)
+class AssignmentEmailAdmin(admin.ModelAdmin):
+    list_display = (
+        "recipient_email",
+        "membership",
+        "status",
+        "attempt_count",
+        "last_attempted_at",
+        "sent_at",
+    )
+    list_filter = ("status",)
+    search_fields = (
+        "recipient_email",
+        "recipient__username",
+        "membership__member__name",
+        "membership__cell_group__name",
+    )
+    readonly_fields = (
+        "membership",
+        "recipient",
+        "recipient_email",
+        "status",
+        "attempt_count",
+        "last_error",
+        "last_attempted_at",
+        "sent_at",
+        "created_at",
+    )
+
+    def has_add_permission(self, request):
+        return False
+
+    def has_change_permission(self, request, obj=None):
+        return False
+
+    def has_delete_permission(self, request, obj=None):
+        return False

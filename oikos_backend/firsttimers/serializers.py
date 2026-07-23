@@ -2,6 +2,7 @@ from django.utils import timezone
 from rest_framework import serializers
 
 from core.serializers import StrictFieldsSerializer
+from cellgroups.serializers import BasicCellGroupSerializer
 from followup.models import FollowUpStage
 from followup.serializers import (
     FollowUpDetailSerializer,
@@ -72,6 +73,7 @@ class FirstTimerCreatorSerializer(serializers.Serializer):
 
 class FirstTimerListSerializer(serializers.ModelSerializer):
     follow_up = FollowUpSummarySerializer(read_only=True)
+    cell_group = serializers.SerializerMethodField()
 
     class Meta:
         model = FirstTimer
@@ -81,14 +83,27 @@ class FirstTimerListSerializer(serializers.ModelSerializer):
             "phone",
             "email",
             "service_date",
+            "cell_group",
             "follow_up",
         )
         read_only_fields = fields
+
+    def get_cell_group(self, first_timer):
+        try:
+            member = first_timer.cell_member
+        except FirstTimer.cell_member.RelatedObjectDoesNotExist:
+            return None
+        memberships = getattr(member, "current_memberships_cache", None)
+        membership = memberships[0] if memberships else member.current_membership
+        if membership is None:
+            return None
+        return BasicCellGroupSerializer(membership.cell_group).data
 
 
 class FirstTimerDetailSerializer(serializers.ModelSerializer):
     created_by = FirstTimerCreatorSerializer(read_only=True)
     follow_up = FollowUpDetailSerializer(read_only=True)
+    cell_group = serializers.SerializerMethodField()
 
     class Meta:
         model = FirstTimer
@@ -105,6 +120,10 @@ class FirstTimerDetailSerializer(serializers.ModelSerializer):
             "intake_source",
             "created_at",
             "updated_at",
+            "cell_group",
             "follow_up",
         )
         read_only_fields = fields
+
+    def get_cell_group(self, first_timer):
+        return FirstTimerListSerializer().get_cell_group(first_timer)

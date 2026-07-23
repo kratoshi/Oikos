@@ -333,3 +333,52 @@ class CellMembership(models.Model):
 
     def __str__(self) -> str:
         return f"{self.member} — {self.cell_group}"
+
+
+class AssignmentEmailStatus(models.TextChoices):
+    PENDING = "pending", "Pending"
+    SENT = "sent", "Sent"
+    FAILED = "failed", "Failed"
+
+
+class AssignmentEmail(models.Model):
+    membership = models.ForeignKey(
+        CellMembership,
+        on_delete=models.PROTECT,
+        related_name="assignment_emails",
+    )
+    recipient = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.PROTECT,
+        related_name="cell_assignment_emails",
+    )
+    recipient_email = models.EmailField()
+    status = models.CharField(
+        max_length=16,
+        choices=AssignmentEmailStatus.choices,
+        default=AssignmentEmailStatus.PENDING,
+    )
+    attempt_count = models.PositiveIntegerField(default=0)
+    last_error = models.TextField(blank=True, default="")
+    last_attempted_at = models.DateTimeField(null=True, blank=True)
+    sent_at = models.DateTimeField(null=True, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ("created_at", "id")
+        constraints = [
+            models.UniqueConstraint(
+                fields=("membership", "recipient"),
+                name="assignment_email_membership_recipient_unique",
+            ),
+            models.CheckConstraint(
+                condition=models.Q(status__in=AssignmentEmailStatus.values),
+                name="assignment_email_status_valid",
+            ),
+        ]
+        indexes = [
+            models.Index(fields=("status", "created_at")),
+        ]
+
+    def __str__(self) -> str:
+        return f"{self.recipient_email}: {self.get_status_display()}"

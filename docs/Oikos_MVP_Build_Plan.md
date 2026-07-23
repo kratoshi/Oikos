@@ -16,7 +16,7 @@ The following decisions are confirmed for the MVP:
   - **Coordinator** (Kay's role) — created by an Admin invitation; has full access to Cell Group ministry, creates cell groups, invites Area Leaders and Cell Leaders, assigns/revokes Area Leaders and Cell Leaders for any cell, and sees church-wide reports
   - **Membership Lead** — sits outside the cell-ministry hierarchy; manages first-timers and their pipeline progress, can invite Call Centre Members, and has read-only access to basic Cell Group information for assignment, but does not administer cell groups, rosters, or leadership assignments. After a first-timer is assigned to a cell, the Membership Lead retains read-only access to that person's cell activity (attendance, status, and welfare check-ins) through the next four submitted meetings for that cell. This access is person-scoped and does not grant access to the rest of the cell roster.
   - **Call Centre Member** — invited only by an Admin or Membership Lead and uses the same invitation acceptance/profile/login flow as every other non-Admin account. Assists the Membership Lead by viewing the full first-timer pipeline, adding follow-up notes, moving ordinary pipeline stages, reading basic Cell Group information, and assigning/reassigning first-timers to cells. They cannot mark a person Integrated, invite users, administer Cell Groups/rosters/leadership, or view broader cell activity and reporting.
-  - **Area Leader** — assigned one or more Cell Groups by a Coordinator; has Coordinator-equivalent read/report access, but scoped only to their supervised cells; can revoke and reassign the Cell Leader for any cell under them. They can view assigned first-timers and append follow-up notes for every supervised cell, but cannot move pipeline stages. An Area Leader may also be the Cell Leader of one or more cells, but only cells where that same user is the assigned Area Leader. For those cells, they also receive normal Cell Leader roster, attendance, and check-in capabilities.
+  - **Area Leader** — assigned one or more Cell Groups by a Coordinator; has Coordinator-equivalent read/report access, but scoped only to their supervised cells; can revoke and reassign the Cell Leader for any cell under them. Within every supervised cell, they can perform every action available to that cell's Cell Leader, including roster management, attendance, and welfare check-ins. They can view assigned first-timers and append follow-up notes across those cells, but cannot move pipeline stages. An Area Leader may also be recorded as the Cell Leader only for a cell they supervise, but their operational access no longer depends on personally holding that Cell Leader assignment.
   - **Cell Leader** — may lead one or more cells and manages the roster, attendance, and check-ins for every cell they lead. They can view first-timers assigned to those cells and append follow-up notes, but cannot move pipeline stages.
 - **Core entities:** User Invitation, First Timer, Cell Group, Cell Member, Cell Membership, Follow-Up Record, Attendance Record, Care Check-In, Notification
 - **Invitation-based onboarding:** all non-Admin platform accounts are created by accepting a single-use email invitation. Admin may invite any non-Admin role; Coordinator may invite Area Leaders or Cell Leaders only; Membership Lead may invite Call Centre Members only. Admin sees and manages all invitations, Coordinator sees and manages every Area/Cell Leader invitation, and Membership Lead sees and manages every Call Centre Member invitation regardless of who created it. Invitees complete their own name, username, and password, while the invited email address and role remain fixed. Invitations expire after 7 days and may be resent or revoked while pending.
@@ -171,14 +171,14 @@ Nothing product-related gets built until this phase is green. This phase exists 
 **Work:**
 - App shell/layout (nav sidebar, header) that adjusts visible menu items by role
 - Route guards: Cell Leader cannot access Admin-only routes (redirect or 403 page)
-- Area Leaders who also lead cells see both their area-oversight navigation and leader actions for the cells they lead
+- Area Leaders receive both area-oversight navigation and all Cell Leader actions, scoped to every cell they supervise
 - Centralize the role matrix so navigation visibility and route guards use the same rules. Frontend checks are a usability boundary only; every API continues to enforce authorization server-side.
-- Prepare the shell for the optional `cell_leadership` capability on the current-user response. Phase 3 populates this capability from real Cell Group assignments so an Area Leader receives leader navigation only when they personally lead a supervised cell.
+- Area Leader navigation includes Cell Leader work such as attendance because supervision itself grants those actions; no separate `cell_leadership` capability is required
 
 **Acceptance criteria:**
 - Logging in as each of the six roles shows correct nav items only
 - Manually navigating to a restricted URL as the wrong role shows a 403 page, not a crash
-- Automated frontend tests cover the six-role navigation matrix, restricted direct URLs, dual Area Leader capability, responsive navigation, identity display, and logout
+- Automated frontend tests cover the six-role navigation matrix, restricted direct URLs, supervising Area Leader access, responsive navigation, identity display, and logout
 
 **Gate:** ✅ Required before the protected invitation-management UI in frontend chunk 1.3.
 
@@ -329,7 +329,7 @@ This is the core value proposition of Oikos — build it carefully.
 - Assigning a FirstTimer to a cell auto-creates a linked `CellMember` with `source=first_timer`
 - Each member has exactly one current Cell Membership; transfers preserve closed membership rows and the attendance/care history tied to them
 - A first-timer cannot be marked `Integrated` without a linked, active `CellMember`
-- Cell Leaders can create/view `CellMember` records in every cell they lead. Area Leaders receive the same write access only in supervised cells they personally lead; all scope is permission-tested.
+- Cell Leaders can create/view `CellMember` records in every cell they lead. Area Leaders receive every equivalent read/write action across all cells they supervise; all scope is permission-tested.
 - Assigning an Area Leader as Cell Leader is valid only when `CellGroup.area_leader` is that same user; an Area Leader can never lead a cell outside their supervision
 - Inactive members remain queryable on the normal roster and can be explicitly reactivated without losing attendance or check-in history
 
@@ -339,8 +339,9 @@ This is the core value proposition of Oikos — build it carefully.
 **Work:**
 - Implement `IsAreaLeaderForCell` and `IsLeaderForCell` against the real `CellGroup` relationships, plus `IsLeaderForAssignedFirstTimer` against the linked first-timer member relationship
 - `POST/GET /api/cellgroups/` — create/list. Admin/Coordinator may create any valid cell; Area Leaders may create only a cell assigned to their own supervision and must select an eligible Cell Leader in the same request (including themselves). Membership Leads and Call Centre Members receive basic read-only cell metadata for assignment pickers, never roster data.
+- `GET /api/cellgroups/leadership-options/` — scoped Cell Leader candidates for creation. Admin/Coordinator receive active Cell/Area Leaders; an Area Leader receives active Cell Leaders plus themselves. This is not a general user-directory API.
 - `GET /api/cellgroups/{id}/members/` — list members (Cell Leader sees all cells they lead; Area Leader sees all supervised cells; Admin/Coordinator see any)
-- `POST /api/cellgroups/{id}/members/` — Cell Leader adds an existing member by name/phone
+- `POST /api/cellgroups/{id}/members/` — Cell Leader adds an existing member by name/phone; the supervising Area Leader can perform the same action even when another user is the assigned Cell Leader
 - `POST /api/cellgroups/{id}/assign-first-timer/` — assigns a FirstTimer to this cell (creates the linked `CellMember` and transitions `FollowUpRecord.stage` to `Assigned` in the same call)
 - Only Call Centre Members, Membership Leads, Coordinators, and Admins may assign or reassign a FirstTimer to a Cell Group. Cell Leaders and Area Leaders receive the assigned person's scoped follow-up access, but cannot perform pipeline assignment.
 - `POST /api/cellgroups/{id}/transfer-members/` — an Area Leader may bulk-transfer selected existing members and assigned first-timers from another cell only when both source and target cells are under that Area Leader's supervision. Admin/Coordinator retain church-wide authority.
@@ -348,6 +349,7 @@ This is the core value proposition of Oikos — build it carefully.
 - Capacity never rejects creation, assignment, or transfer. Responses expose a capacity warning for the frontend when the target is at/over its configured capacity.
 - The assignment transaction writes one email-outbox entry for each current Cell Leader and Area Leader of the target cell, deduplicated by recipient when one user holds both responsibilities. Dispatch starts immediately after the transaction commits using the configured email sender (Resend in deployed environments).
 - Extend follow-up list/detail and note permissions so the assigned Cell Leader and supervising Area Leader can view and append notes only after the first-timer is linked to their cell. Ordinary stage transitions remain available to Call Centre Member/Membership Lead/Coordinator/Admin, while the Integrated transition is restricted to Membership Lead/Coordinator/Admin and requires a linked active CellMember.
+- `POST /api/firsttimers/{reference}/integrate/` — the dedicated Integration action; the generic follow-up stage endpoint continues to reject relationship-dependent Assigned/Integrated transitions.
 - `PATCH /api/cellmembers/{id}/status/` — mark a member inactive or reactivate them (cell-scoped leader permissions apply)
 
 **Acceptance criteria:**
@@ -357,8 +359,9 @@ This is the core value proposition of Oikos — build it carefully.
 - A successful assignment emails the target cell's current Cell Leader and Area Leader exactly once each; no leader from another cell is notified. Reassignment notifies the leaders of the newly selected cell.
 - Email delivery starts only after the assignment commits. A provider failure does not roll back or duplicate the assignment; the outbox entry records the failed/pending delivery so it can be retried safely.
 - Cell and Area Leader note access follows the current Cell Group assignment: reassignment removes the previous leaders' access and grants it to the new cell's leaders without exposing unrelated first-timers.
-- A Cell Leader attempting to add/view a member in a cell they do not lead gets 403; an Area Leader attempting a Cell-Leader-only write in a supervised cell they do not personally lead also gets 403
+- A Cell Leader attempting to add/view a member in a cell they do not lead gets 403; an Area Leader can perform the same roster actions throughout their supervised cells but receives 403 outside that scope
 - Marking a member inactive does not remove them from the roster; reactivation preserves their complete attendance and check-in history
+- Roster responses retain the immutable member source while exposing `show_first_timer_badge=false` after Integration so the frontend can present an integrated person as a regular member
 - Area Leader cell creation rejects any other supervising Area Leader and requires an eligible selected Cell Leader; bulk transfer rejects source/target cells outside the caller's supervised set
 - Reassigning a first-timer starts a new four-meeting retention sequence while old assignment and activity history remains intact
 - Capacity is returned as a warning only and never causes an otherwise valid assignment or transfer to fail
@@ -374,7 +377,7 @@ This is the core value proposition of Oikos — build it carefully.
 
 **Acceptance criteria:**
 - New cell group appears in list immediately after creation
-- Cell Leader logging in sees every cell they lead highlighted/accessible; an Area Leader sees all supervised cells and clear leader controls only on cells they personally lead
+- Cell Leader logging in sees every cell they lead highlighted/accessible; an Area Leader sees all supervised cells with the full set of Cell Leader actions plus area-oversight controls
 - Area Leader creation cannot target another Area Leader's supervision and cannot submit without selecting an eligible Cell Leader
 
 **Gate:** ✅ Required before 3.2.
@@ -442,7 +445,7 @@ This is the core value proposition of Oikos — build it carefully.
 
 **Acceptance criteria:**
 - Submitting attendance for a date that already has records updates rather than duplicates
-- Cell Leaders can submit attendance for every cell they lead; Area Leaders can do so only for supervised cells they personally lead (permission-tested)
+- Cell Leaders can submit attendance for every cell they lead; Area Leaders can submit it for every cell they supervise (permission-tested)
 
 **Gate:** ✅ Required before 4.2.
 
@@ -467,7 +470,7 @@ This is the core value proposition of Oikos — build it carefully.
 ### Backend chunk 4.3 — Welfare check-in model & API
 **Work:**
 - `CareCheckIn` model: FK to `CellMember`, `checked_in_by` (FK to User), check_in_date, notes (text), `member_status_at_time` (snapshot of the member's status when the check-in was logged)
-- `POST /api/cellmembers/{id}/checkins/` — log a check-in (Coordinator/Admin or the Cell/Area Leader who personally leads that member's cell)
+- `POST /api/cellmembers/{id}/checkins/` — log a check-in (Coordinator/Admin, the assigned Cell Leader, or the Area Leader supervising that member's cell)
 - `GET /api/cellmembers/{id}/checkins/` — check-in history for that member
 - `GET /api/firsttimers/{id}/cell-activity/` — read-only attendance, status, and welfare check-in activity for the linked CellMember. Admin/Coordinator and the relevant Cell/Area Leader may access it within their normal scope; the Membership Lead response is capped at the first four submitted post-assignment meetings and never exposes later cell activity.
 - Enforce the Membership Lead's four-submitted-meeting window in the endpoint queryset/serializer after object permission succeeds; permission alone must never be treated as response filtering
@@ -475,7 +478,7 @@ This is the core value proposition of Oikos — build it carefully.
 **Acceptance criteria:**
 - A check-in can be logged against any member regardless of current status — not restricted to At-Risk/Critical only, leaders may log a general welfare call too
 - Check-in history displays in chronological order with the logging user attributed
-- Cell Leaders can log/view check-ins for members of every cell they lead; Area Leaders receive the same write access only where they personally lead the supervised cell
+- Cell Leaders can log/view check-ins for members of every cell they lead; Area Leaders receive the same write access throughout every supervised cell
 - Membership Lead access is person-scoped and returns at most the first four chronologically submitted post-assignment meetings and their related activity; it never exposes later activity or the wider cell roster
 
 **Gate:** ✅ Required before frontend chunk 4.3.
@@ -503,7 +506,7 @@ This is the core value proposition of Oikos — build it carefully.
 
 **Acceptance criteria:**
 - Submitted attendance persists — reloading the page for the same date shows the saved state, not a blank form
-- Cell Leaders can access attendance for every cell they lead; Area Leaders get attendance controls only on supervised cells they personally lead
+- Cell Leaders can access attendance for every cell they lead; Area Leaders get attendance controls for every supervised cell
 - A missing submission is visibly distinct from a submitted absence and is never treated as absent by the status engine
 
 **Gate:** ✅ Required before 4.2's frontend counterpart (chunk 4.2 below).
@@ -527,7 +530,7 @@ This is the core value proposition of Oikos — build it carefully.
 
 **Acceptance criteria:**
 - Logging a check-in appears in the timeline immediately and after refresh
-- Cell Leaders see this action for members in every cell they lead; Area Leaders see it only for members of supervised cells they personally lead
+- Cell Leaders see this action for members in every cell they lead; Area Leaders see it for members throughout every supervised cell
 - Membership Leads see this timeline read-only and capped at the first four submitted post-assignment meetings
 
 **Gate:** ✅ Required before 4.4's frontend counterpart (below).

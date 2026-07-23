@@ -10,6 +10,7 @@ from django.utils import timezone
 
 from accounts.roles import UserRole
 from cellgroups.models import (
+    AssignmentEmail,
     CellGroup,
     CellMember,
     CellMembership,
@@ -448,6 +449,6 @@ class CellMembershipModelTests(CellGroupTestMixin, TestCase):
 
 class CellGroupAdminTests(TestCase):
     def test_phase_three_models_are_registered(self):
-        for model in (CellGroup, CellMember, CellMembership):
+        for model in (CellGroup, CellMember, CellMembership, AssignmentEmail):
             with self.subTest(model=model.__name__):
                 self.assertIn(model, admin.site._registry)

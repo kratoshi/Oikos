@@ -5,6 +5,7 @@ from django.contrib.auth.models import AnonymousUser
 from django.test import TestCase
 
 from accounts.permissions import (
+    CanIntegrateFirstTimer,
     CanManageFirstTimerPipeline,
     CanManageInvitations,
     IsAdmin,
@@ -21,12 +22,12 @@ from accounts.roles import (
 
 class RolePermissionTests(TestCase):
     expected_permissions = {
-        UserRole.ADMIN: (True, True, True, True, True),
-        UserRole.COORDINATOR: (False, True, True, True, True),
-        UserRole.MEMBERSHIP_LEAD: (False, False, True, True, True),
-        UserRole.CALL_CENTRE_MEMBER: (False, False, False, False, True),
-        UserRole.AREA_LEADER: (False, False, False, False, False),
-        UserRole.CELL_LEADER: (False, False, False, False, False),
+        UserRole.ADMIN: (True, True, True, True, True, True),
+        UserRole.COORDINATOR: (False, True, True, True, True, True),
+        UserRole.MEMBERSHIP_LEAD: (False, False, True, True, True, True),
+        UserRole.CALL_CENTRE_MEMBER: (False, False, False, False, True, False),
+        UserRole.AREA_LEADER: (False, False, False, False, False, False),
+        UserRole.CELL_LEADER: (False, False, False, False, False, False),
     }
     permission_classes = (
         IsAdmin,
@@ -34,6 +35,7 @@ class RolePermissionTests(TestCase):
         IsMembershipLeadOrAbove,
         CanManageInvitations,
         CanManageFirstTimerPipeline,
+        CanIntegrateFirstTimer,
     )
 
     @classmethod

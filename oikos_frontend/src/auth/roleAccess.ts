@@ -20,7 +20,6 @@ const allRoles: UserRole[] = [
 
 export interface RouteAccess {
   roles: UserRole[];
-  allowAreaLeaderWithCellLeadership?: boolean;
 }
 
 export interface NavigationItem {
@@ -47,8 +46,7 @@ export const routeAccess = {
   },
   cellGroups: { roles: ["admin", "coordinator", "area_leader", "cell_leader"] },
   attendance: {
-    roles: ["admin", "coordinator", "cell_leader"],
-    allowAreaLeaderWithCellLeadership: true,
+    roles: ["admin", "coordinator", "area_leader", "cell_leader"],
   },
   reports: { roles: ["admin", "coordinator", "membership_lead", "area_leader"] },
   userInvitations: { roles: ["admin", "coordinator", "membership_lead"] },
@@ -100,19 +98,8 @@ export const navigationItems: NavigationItem[] = [
   },
 ];
 
-export function hasCellLeadership(user: CurrentUser) {
-  return (
-    user.role === "cell_leader" || user.capabilities?.includes("cell_leadership") === true
-  );
-}
-
 export function canAccess(user: CurrentUser, access: RouteAccess) {
-  if (access.roles.includes(user.role)) return true;
-  return Boolean(
-    access.allowAreaLeaderWithCellLeadership &&
-      user.role === "area_leader" &&
-      hasCellLeadership(user),
-  );
+  return access.roles.includes(user.role);
 }
 
 export function navigationFor(user: CurrentUser) {

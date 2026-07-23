@@ -1,12 +1,27 @@
+from django.conf import settings
+from django.core.exceptions import ValidationError
+from django.core.mail import EmailMultiAlternatives
 from django.db import transaction
+from django.template.loader import render_to_string
 from django.utils import timezone
 
+from accounts.roles import (
+    FIRST_TIMER_ASSIGNMENT_ROLES,
+    FIRST_TIMER_INTEGRATION_ROLES,
+    UserRole,
+)
+from firsttimers.models import FirstTimer
+from followup.models import FollowUpStage
+
 from .models import (
+    AssignmentEmail,
+    AssignmentEmailStatus,
     CellGroup,
     CellMember,
     CellMembership,
     CellMemberSource,
     CellMemberStatus,
+    MembershipEndReason,
 )
 
 
@@ -98,3 +113,331 @@ def first_timer_has_active_cell_membership(first_timer):
         member.status == CellMemberStatus.ACTIVE
         and member.memberships.filter(ended_at__isnull=True).exists()
     )
+
+
+def capacity_warning_for(cell_group):
+    if cell_group.capacity is None:
+        return None
+    current_count = cell_group.memberships.filter(ended_at__isnull=True).count()
+    if current_count < cell_group.capacity:
+        return None
+    if current_count == cell_group.capacity:
+        return (
+            f"{cell_group.name} has reached its capacity of "
+            f"{cell_group.capacity}."
+        )
+    return (
+        f"{cell_group.name} is over its capacity of {cell_group.capacity} "
+        f"with {current_count} current members."
+    )
+
+
+def send_assignment_email(assignment_email_id):
+    assignment_email = AssignmentEmail.objects.select_related(
+        "recipient",
+        "membership__member__first_timer",
+        "membership__cell_group",
+    ).get(pk=assignment_email_id)
+    if assignment_email.status == AssignmentEmailStatus.SENT:
+        return assignment_email
+
+    membership = assignment_email.membership
+    context = {
+        "recipient": assignment_email.recipient,
+        "member": membership.member,
+        "first_timer": membership.member.first_timer,
+        "cell_group": membership.cell_group,
+    }
+    message = EmailMultiAlternatives(
+        subject=f"First-timer assigned to {membership.cell_group.name}",
+        body=render_to_string("cellgroups/email/assignment.txt", context),
+        from_email=settings.DEFAULT_FROM_EMAIL,
+        to=[assignment_email.recipient_email],
+    )
+    message.attach_alternative(
+        render_to_string("cellgroups/email/assignment.html", context),
+        "text/html",
+    )
+
+    attempted_at = timezone.now()
+    assignment_email.attempt_count += 1
+    assignment_email.last_attempted_at = attempted_at
+    try:
+        sent_count = message.send(fail_silently=False)
+        if sent_count != 1:
+            raise RuntimeError("The email backend did not confirm delivery.")
+    except Exception as error:
+        assignment_email.status = AssignmentEmailStatus.FAILED
+        assignment_email.last_error = str(error)[:2000]
+        assignment_email.save(
+            update_fields=(
+                "attempt_count",
+                "last_attempted_at",
+                "status",
+                "last_error",
+            )
+        )
+        return assignment_email
+
+    assignment_email.status = AssignmentEmailStatus.SENT
+    assignment_email.last_error = ""
+    assignment_email.sent_at = attempted_at
+    assignment_email.save(
+        update_fields=(
+            "attempt_count",
+            "last_attempted_at",
+            "status",
+            "last_error",
+            "sent_at",
+        )
+    )
+    return assignment_email
+
+
+def _create_assignment_emails(membership):
+    cell_group = membership.cell_group
+    recipients = {
+        user.pk: user
+        for user in (cell_group.leader, cell_group.area_leader)
+        if user is not None
+    }
+    assignment_emails = []
+    for recipient in recipients.values():
+        assignment_email, _ = AssignmentEmail.objects.get_or_create(
+            membership=membership,
+            recipient=recipient,
+            defaults={"recipient_email": recipient.email},
+        )
+        assignment_emails.append(assignment_email)
+
+    for assignment_email in assignment_emails:
+        transaction.on_commit(
+            lambda email_id=assignment_email.pk: send_assignment_email(email_id)
+        )
+    return assignment_emails
+
+
+def _move_follow_up_to_assigned(first_timer):
+    follow_up = first_timer.follow_up
+    if follow_up.stage != FollowUpStage.ASSIGNED:
+        follow_up.stage = FollowUpStage.ASSIGNED
+        follow_up.save(update_fields=("stage", "stage_changed_at", "updated_at"))
+
+
+@transaction.atomic
+def assign_first_timer_to_cell(*, first_timer, cell_group, assigned_by):
+    if assigned_by.role not in FIRST_TIMER_ASSIGNMENT_ROLES:
+        raise ValidationError(
+            {"detail": "Your Oikos role cannot assign first-timers."}
+        )
+
+    first_timer = (
+        FirstTimer.objects.select_for_update()
+        .select_related("follow_up")
+        .get(pk=first_timer.pk)
+    )
+    cell_group = CellGroup.objects.select_for_update().select_related(
+        "leader",
+        "area_leader",
+    ).get(pk=cell_group.pk)
+
+    if first_timer.follow_up.stage == FollowUpStage.INTEGRATED:
+        raise ValidationError(
+            {
+                "first_timer_reference": (
+                    "An Integrated member cannot be reassigned through the "
+                    "first-timer pipeline."
+                )
+            }
+        )
+
+    member = (
+        CellMember.objects.select_for_update()
+        .filter(first_timer=first_timer)
+        .first()
+    )
+    current_membership = None
+    if member is not None:
+        current_membership = (
+            CellMembership.objects.select_for_update()
+            .filter(member=member, ended_at__isnull=True)
+            .first()
+        )
+
+    if (
+        current_membership is not None
+        and current_membership.cell_group_id == cell_group.pk
+    ):
+        _move_follow_up_to_assigned(first_timer)
+        return {
+            "member": member,
+            "assigned": False,
+            "reassigned": False,
+            "retention_restarted": False,
+            "capacity_warning": capacity_warning_for(cell_group),
+        }
+
+    reassigned = current_membership is not None
+    if current_membership is not None:
+        current_membership.ended_at = timezone.now()
+        current_membership.ended_reason = MembershipEndReason.TRANSFERRED
+        current_membership.ended_by = assigned_by
+        current_membership.full_clean()
+        current_membership.save(
+            update_fields=("ended_at", "ended_reason", "ended_by")
+        )
+
+    if member is None:
+        member = CellMember(
+            name=first_timer.name,
+            phone=first_timer.phone,
+            source=CellMemberSource.FIRST_TIMER,
+            first_timer=first_timer,
+        )
+        member.full_clean()
+        member.save()
+
+    membership = CellMembership(member=member, cell_group=cell_group)
+    membership.full_clean()
+    membership.save()
+    _move_follow_up_to_assigned(first_timer)
+    _create_assignment_emails(membership)
+
+    return {
+        "member": member,
+        "assigned": True,
+        "reassigned": reassigned,
+        "retention_restarted": True,
+        "capacity_warning": capacity_warning_for(cell_group),
+    }
+
+
+@transaction.atomic
+def integrate_first_timer(*, first_timer, integrated_by):
+    if integrated_by.role not in FIRST_TIMER_INTEGRATION_ROLES:
+        raise ValidationError(
+            {"detail": "Your Oikos role cannot mark a first-timer Integrated."}
+        )
+
+    first_timer = (
+        FirstTimer.objects.select_for_update()
+        .select_related("follow_up")
+        .get(pk=first_timer.pk)
+    )
+    if first_timer.follow_up.stage == FollowUpStage.INTEGRATED:
+        return first_timer
+    if not first_timer_has_active_cell_membership(first_timer):
+        raise ValidationError(
+            {
+                "detail": (
+                    "A linked active member with a current Cell Membership is "
+                    "required before Integration."
+                )
+            }
+        )
+
+    follow_up = first_timer.follow_up
+    follow_up.stage = FollowUpStage.INTEGRATED
+    follow_up.save(update_fields=("stage", "stage_changed_at", "updated_at"))
+    return first_timer
+
+
+@transaction.atomic
+def transfer_members_to_cell(*, members, target_cell, transferred_by):
+    member_ids = [member.pk for member in members]
+    locked_members = list(
+        CellMember.objects.select_for_update()
+        .filter(pk__in=member_ids)
+        .select_related("first_timer__follow_up")
+        .order_by("pk")
+    )
+    if len(locked_members) != len(member_ids):
+        raise ValidationError({"member_ids": "One or more members do not exist."})
+
+    target_cell = CellGroup.objects.select_for_update().select_related(
+        "leader",
+        "area_leader",
+    ).get(pk=target_cell.pk)
+    current_memberships = {
+        membership.member_id: membership
+        for membership in CellMembership.objects.select_for_update()
+        .filter(member_id__in=member_ids, ended_at__isnull=True)
+        .select_related("cell_group")
+    }
+    if len(current_memberships) != len(member_ids):
+        raise ValidationError(
+            {"member_ids": "Every selected member must have a current membership."}
+        )
+
+    is_global_manager = transferred_by.role in {
+        UserRole.ADMIN,
+        UserRole.COORDINATOR,
+    }
+    if not is_global_manager:
+        if (
+            transferred_by.role != UserRole.AREA_LEADER
+            or target_cell.area_leader_id != transferred_by.pk
+        ):
+            raise ValidationError(
+                {
+                    "detail": (
+                        "Area Leaders may transfer members only between cells "
+                        "they supervise."
+                    )
+                }
+            )
+
+    for membership in current_memberships.values():
+        if membership.cell_group_id == target_cell.pk:
+            raise ValidationError(
+                {
+                    "member_ids": (
+                        "Selected members must belong to a different source cell."
+                    )
+                }
+            )
+        if (
+            not is_global_manager
+            and membership.cell_group.area_leader_id != transferred_by.pk
+        ):
+            raise ValidationError(
+                {
+                    "detail": (
+                        "Area Leaders may transfer members only between cells "
+                        "they supervise."
+                    )
+                }
+            )
+
+    transferred_at = timezone.now()
+    retention_restarted_references = []
+    for member in locked_members:
+        previous = current_memberships[member.pk]
+        previous.ended_at = transferred_at
+        previous.ended_reason = MembershipEndReason.TRANSFERRED
+        previous.ended_by = transferred_by
+        previous.full_clean()
+        previous.save(update_fields=("ended_at", "ended_reason", "ended_by"))
+
+        membership = CellMembership(
+            member=member,
+            cell_group=target_cell,
+            started_at=transferred_at,
+        )
+        membership.full_clean()
+        membership.save()
+
+        if (
+            member.source == CellMemberSource.FIRST_TIMER
+            and member.first_timer.follow_up.stage != FollowUpStage.INTEGRATED
+        ):
+            _move_follow_up_to_assigned(member.first_timer)
+            _create_assignment_emails(membership)
+            retention_restarted_references.append(member.first_timer.reference)
+
+    return {
+        "members": locked_members,
+        "transferred_count": len(locked_members),
+        "retention_restarted_references": retention_restarted_references,
+        "capacity_warning": capacity_warning_for(target_cell),
+    }
