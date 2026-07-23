@@ -54,6 +54,54 @@ def create_cell_group(
     return cell_group
 
 
+def _validate_active_leader(user, *, field_name, expected_roles):
+    if not user.is_active or user.role not in expected_roles:
+        role_names = " or ".join(
+            UserRole(role).label for role in expected_roles
+        )
+        raise ValidationError(
+            {
+                field_name: (
+                    f"The selected user must be an active {role_names}."
+                )
+            }
+        )
+
+
+@transaction.atomic
+def assign_cell_group_leader(*, cell_group, leader):
+    cell_group = CellGroup.objects.select_for_update().select_related(
+        "leader",
+        "area_leader",
+    ).get(pk=cell_group.pk)
+    _validate_active_leader(
+        leader,
+        field_name="leader_id",
+        expected_roles=(UserRole.CELL_LEADER, UserRole.AREA_LEADER),
+    )
+    cell_group.leader = leader
+    cell_group.full_clean()
+    cell_group.save(update_fields=("leader", "updated_at"))
+    return cell_group
+
+
+@transaction.atomic
+def assign_cell_group_area_leader(*, cell_group, area_leader):
+    cell_group = CellGroup.objects.select_for_update().select_related(
+        "leader",
+        "area_leader",
+    ).get(pk=cell_group.pk)
+    _validate_active_leader(
+        area_leader,
+        field_name="area_leader_id",
+        expected_roles=(UserRole.AREA_LEADER,),
+    )
+    cell_group.area_leader = area_leader
+    cell_group.full_clean()
+    cell_group.save(update_fields=("area_leader", "updated_at"))
+    return cell_group
+
+
 def _create_member_with_membership(*, cell_group, member):
     member.full_clean()
     member.save()

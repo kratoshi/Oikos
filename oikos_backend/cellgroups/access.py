@@ -70,3 +70,19 @@ def can_bulk_transfer(user, target_cell):
         user.role == UserRole.AREA_LEADER
         and target_cell.area_leader_id == user.id
     )
+
+
+def can_assign_cell_leader(user, cell_group):
+    if is_cell_ministry_admin(user):
+        return True
+    return (
+        user
+        and user.is_authenticated
+        and user.is_active
+        and user.role == UserRole.AREA_LEADER
+        and cell_group.area_leader_id == user.id
+    )
+
+
+def can_assign_area_leader(user):
+    return is_cell_ministry_admin(user)

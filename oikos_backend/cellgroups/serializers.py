@@ -115,6 +115,42 @@ class LeadershipOptionSerializer(CellLeaderSummarySerializer):
     role = serializers.CharField(read_only=True)
 
 
+class AssignCellLeaderSerializer(StrictFieldsSerializer):
+    leader_id = serializers.PrimaryKeyRelatedField(
+        source="leader",
+        queryset=get_user_model().objects.filter(
+            role__in=(UserRole.CELL_LEADER, UserRole.AREA_LEADER),
+            is_active=True,
+        ),
+    )
+
+    def validate(self, attrs):
+        leader = attrs["leader"]
+        cell_group = self.context["cell_group"]
+        if (
+            leader.role == UserRole.AREA_LEADER
+            and leader.pk != cell_group.area_leader_id
+        ):
+            raise serializers.ValidationError(
+                {
+                    "leader_id": (
+                        "An Area Leader may lead only a cell they supervise."
+                    )
+                }
+            )
+        return attrs
+
+
+class AssignAreaLeaderSerializer(StrictFieldsSerializer):
+    area_leader_id = serializers.PrimaryKeyRelatedField(
+        source="area_leader",
+        queryset=get_user_model().objects.filter(
+            role=UserRole.AREA_LEADER,
+            is_active=True,
+        ),
+    )
+
+
 class CellMembershipSummarySerializer(serializers.ModelSerializer):
     cell_group = BasicCellGroupSerializer(read_only=True)
     retention_started_at = serializers.DateTimeField(

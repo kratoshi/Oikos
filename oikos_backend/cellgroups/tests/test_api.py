@@ -361,6 +361,315 @@ class CellGroupDirectoryAndRosterAPITests(CellGroupAPIBase):
         self.assertEqual(area_inactive.status_code, status.HTTP_200_OK)
 
 
+class LeadershipAssignmentAPITests(CellGroupAPIBase):
+    def test_cell_group_detail_is_role_scoped_and_assignment_safe(self):
+        group = self.create_group()
+        outside = self.create_group(
+            name="Outside Cell",
+            leader=self.other_cell,
+            area_leader=self.other_area,
+        )
+
+        for role in (UserRole.ADMIN, UserRole.COORDINATOR):
+            with self.subTest(global_role=role):
+                self.client.force_authenticate(self.users[role])
+                response = self.client.get(
+                    reverse("cellgroups:detail", args=[outside.pk])
+                )
+                self.assertEqual(response.status_code, status.HTTP_200_OK)
+                self.assertIn("current_member_count", response.data)
+
+        for role in (UserRole.MEMBERSHIP_LEAD, UserRole.CALL_CENTRE_MEMBER):
+            with self.subTest(assignment_role=role):
+                self.client.force_authenticate(self.users[role])
+                response = self.client.get(
+                    reverse("cellgroups:detail", args=[outside.pk])
+                )
+                self.assertEqual(response.status_code, status.HTTP_200_OK)
+                self.assertNotIn("current_member_count", response.data)
+
+        for user, visible, hidden in (
+            (self.users[UserRole.CELL_LEADER], group, outside),
+            (self.users[UserRole.AREA_LEADER], group, outside),
+        ):
+            with self.subTest(scoped_user=user.role):
+                self.client.force_authenticate(user)
+                self.assertEqual(
+                    self.client.get(
+                        reverse("cellgroups:detail", args=[visible.pk])
+                    ).status_code,
+                    status.HTTP_200_OK,
+                )
+                self.assertEqual(
+                    self.client.get(
+                        reverse("cellgroups:detail", args=[hidden.pk])
+                    ).status_code,
+                    status.HTTP_403_FORBIDDEN,
+                )
+
+        self.client.force_authenticate(user=None)
+        self.assertEqual(
+            self.client.get(
+                reverse("cellgroups:detail", args=[group.pk])
+            ).status_code,
+            status.HTTP_401_UNAUTHORIZED,
+        )
+
+    def test_admin_and_coordinator_can_replace_any_cell_leader(self):
+        for index, role in enumerate((UserRole.ADMIN, UserRole.COORDINATOR)):
+            group = self.create_group(name=f"Managed Cell {index}")
+            self.client.force_authenticate(self.users[role])
+
+            response = self.client.post(
+                reverse("cellgroups:assign-leader", args=[group.pk]),
+                {"leader_id": self.other_cell.pk},
+                format="json",
+            )
+
+            self.assertEqual(response.status_code, status.HTTP_200_OK)
+            self.assertEqual(response.data["leader"]["id"], self.other_cell.pk)
+            group.refresh_from_db()
+            self.assertEqual(group.leader, self.other_cell)
+            self.assertTrue(self.users[UserRole.CELL_LEADER].is_active)
+
+    def test_supervising_area_leader_can_replace_cell_leaders_in_their_cells(self):
+        first = self.create_group(name="First Cell")
+        second = self.create_group(name="Second Cell")
+        self.client.force_authenticate(self.users[UserRole.AREA_LEADER])
+
+        for group in (first, second):
+            with self.subTest(group=group.name):
+                response = self.client.post(
+                    reverse("cellgroups:assign-leader", args=[group.pk]),
+                    {"leader_id": self.other_cell.pk},
+                    format="json",
+                )
+                self.assertEqual(response.status_code, status.HTTP_200_OK)
+                self.assertEqual(
+                    response.data["leader"]["id"],
+                    self.other_cell.pk,
+                )
+
+    def test_area_leader_cannot_replace_leader_outside_their_supervision(self):
+        outside = self.create_group(
+            leader=self.other_cell,
+            area_leader=self.other_area,
+        )
+        self.client.force_authenticate(self.users[UserRole.AREA_LEADER])
+
+        response = self.client.post(
+            reverse("cellgroups:assign-leader", args=[outside.pk]),
+            {"leader_id": self.users[UserRole.CELL_LEADER].pk},
+            format="json",
+        )
+
+        self.assertEqual(response.status_code, status.HTTP_403_FORBIDDEN)
+        outside.refresh_from_db()
+        self.assertEqual(outside.leader, self.other_cell)
+
+    def test_only_cell_ministry_managers_can_use_leadership_endpoints(self):
+        group = self.create_group()
+        forbidden_roles = (
+            UserRole.MEMBERSHIP_LEAD,
+            UserRole.CALL_CENTRE_MEMBER,
+            UserRole.CELL_LEADER,
+        )
+        for role in forbidden_roles:
+            with self.subTest(role=role):
+                self.client.force_authenticate(self.users[role])
+                self.assertEqual(
+                    self.client.post(
+                        reverse("cellgroups:assign-leader", args=[group.pk]),
+                        {"leader_id": self.other_cell.pk},
+                        format="json",
+                    ).status_code,
+                    status.HTTP_403_FORBIDDEN,
+                )
+                self.assertEqual(
+                    self.client.post(
+                        reverse(
+                            "cellgroups:assign-area-leader",
+                            args=[group.pk],
+                        ),
+                        {"area_leader_id": self.other_area.pk},
+                        format="json",
+                    ).status_code,
+                    status.HTTP_403_FORBIDDEN,
+                )
+
+        self.client.force_authenticate(self.users[UserRole.AREA_LEADER])
+        self.assertEqual(
+            self.client.post(
+                reverse("cellgroups:assign-area-leader", args=[group.pk]),
+                {"area_leader_id": self.other_area.pk},
+                format="json",
+            ).status_code,
+            status.HTTP_403_FORBIDDEN,
+        )
+
+    def test_admin_and_coordinator_can_replace_an_area_leader(self):
+        for index, role in enumerate((UserRole.ADMIN, UserRole.COORDINATOR)):
+            group = self.create_group(name=f"Area Managed Cell {index}")
+            self.client.force_authenticate(self.users[role])
+
+            response = self.client.post(
+                reverse("cellgroups:assign-area-leader", args=[group.pk]),
+                {"area_leader_id": self.other_area.pk},
+                format="json",
+            )
+
+            self.assertEqual(response.status_code, status.HTTP_200_OK)
+            self.assertEqual(
+                response.data["area_leader"]["id"],
+                self.other_area.pk,
+            )
+            group.refresh_from_db()
+            self.assertEqual(group.area_leader, self.other_area)
+            self.assertTrue(self.users[UserRole.AREA_LEADER].is_active)
+
+    def test_area_leader_may_lead_only_their_currently_supervised_cell(self):
+        group = self.create_group()
+        self.client.force_authenticate(self.users[UserRole.COORDINATOR])
+
+        valid = self.client.post(
+            reverse("cellgroups:assign-leader", args=[group.pk]),
+            {"leader_id": self.users[UserRole.AREA_LEADER].pk},
+            format="json",
+        )
+        invalid = self.client.post(
+            reverse("cellgroups:assign-leader", args=[group.pk]),
+            {"leader_id": self.other_area.pk},
+            format="json",
+        )
+
+        self.assertEqual(valid.status_code, status.HTTP_200_OK)
+        self.assertEqual(invalid.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertIn("leader_id", invalid.data)
+        group.refresh_from_db()
+        self.assertEqual(group.leader, self.users[UserRole.AREA_LEADER])
+
+    def test_area_leader_replacement_rejects_an_incompatible_current_leader(self):
+        area = self.users[UserRole.AREA_LEADER]
+        group = self.create_group(leader=area, area_leader=area)
+        self.client.force_authenticate(self.users[UserRole.ADMIN])
+
+        response = self.client.post(
+            reverse("cellgroups:assign-area-leader", args=[group.pk]),
+            {"area_leader_id": self.other_area.pk},
+            format="json",
+        )
+
+        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertIn("leader", response.data)
+        group.refresh_from_db()
+        self.assertEqual(group.leader, area)
+        self.assertEqual(group.area_leader, area)
+
+    def test_inactive_candidates_and_unknown_fields_are_rejected(self):
+        group = self.create_group()
+        self.other_cell.is_active = False
+        self.other_cell.save(update_fields=("is_active",))
+        self.other_area.is_active = False
+        self.other_area.save(update_fields=("is_active",))
+        self.client.force_authenticate(self.users[UserRole.ADMIN])
+
+        leader_response = self.client.post(
+            reverse("cellgroups:assign-leader", args=[group.pk]),
+            {"leader_id": self.other_cell.pk},
+            format="json",
+        )
+        area_response = self.client.post(
+            reverse("cellgroups:assign-area-leader", args=[group.pk]),
+            {"area_leader_id": self.other_area.pk},
+            format="json",
+        )
+        unknown_response = self.client.post(
+            reverse("cellgroups:assign-leader", args=[group.pk]),
+            {
+                "leader_id": self.users[UserRole.CELL_LEADER].pk,
+                "role": UserRole.ADMIN,
+            },
+            format="json",
+        )
+
+        self.assertEqual(leader_response.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertEqual(area_response.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertEqual(unknown_response.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertIn("role", unknown_response.data)
+
+    def test_incompatible_role_candidates_are_rejected(self):
+        group = self.create_group()
+        membership_lead = self.users[UserRole.MEMBERSHIP_LEAD]
+        self.client.force_authenticate(self.users[UserRole.ADMIN])
+
+        leader_response = self.client.post(
+            reverse("cellgroups:assign-leader", args=[group.pk]),
+            {"leader_id": membership_lead.pk},
+            format="json",
+        )
+        area_response = self.client.post(
+            reverse("cellgroups:assign-area-leader", args=[group.pk]),
+            {"area_leader_id": membership_lead.pk},
+            format="json",
+        )
+
+        self.assertEqual(leader_response.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertEqual(area_response.status_code, status.HTTP_400_BAD_REQUEST)
+
+    def test_previous_leader_loses_only_the_reassigned_cell(self):
+        first = self.create_group(name="First Led Cell")
+        second = self.create_group(name="Second Led Cell")
+        previous = self.users[UserRole.CELL_LEADER]
+        self.client.force_authenticate(self.users[UserRole.COORDINATOR])
+        response = self.client.post(
+            reverse("cellgroups:assign-leader", args=[first.pk]),
+            {"leader_id": self.other_cell.pk},
+            format="json",
+        )
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+
+        self.client.force_authenticate(previous)
+        self.assertEqual(
+            self.client.get(
+                reverse("cellgroups:members", args=[first.pk])
+            ).status_code,
+            status.HTTP_403_FORBIDDEN,
+        )
+        self.assertEqual(
+            self.client.get(
+                reverse("cellgroups:members", args=[second.pk])
+            ).status_code,
+            status.HTTP_200_OK,
+        )
+
+        self.client.force_authenticate(self.other_cell)
+        detail = self.client.get(reverse("cellgroups:detail", args=[first.pk]))
+        self.assertEqual(detail.status_code, status.HTTP_200_OK)
+        self.assertEqual(detail.data["leader"]["id"], self.other_cell.pk)
+
+    def test_previous_area_leader_loses_supervising_access_after_reassignment(self):
+        group = self.create_group()
+        self.client.force_authenticate(self.users[UserRole.ADMIN])
+        response = self.client.post(
+            reverse("cellgroups:assign-area-leader", args=[group.pk]),
+            {"area_leader_id": self.other_area.pk},
+            format="json",
+        )
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+
+        members_url = reverse("cellgroups:members", args=[group.pk])
+        self.client.force_authenticate(self.users[UserRole.AREA_LEADER])
+        self.assertEqual(
+            self.client.get(members_url).status_code,
+            status.HTTP_403_FORBIDDEN,
+        )
+        self.client.force_authenticate(self.other_area)
+        self.assertEqual(
+            self.client.get(members_url).status_code,
+            status.HTTP_200_OK,
+        )
+
+
 class FirstTimerAssignmentAndIntegrationAPITests(CellGroupAPIBase):
     def test_all_assignment_roles_can_assign_first_timers(self):
         group = self.create_group()

@@ -20,6 +20,8 @@ from cellgroups.models import (
     MembershipEndReason,
 )
 from cellgroups.services import (
+    assign_cell_group_area_leader,
+    assign_cell_group_leader,
     create_cell_group,
     create_existing_cell_member,
     create_first_timer_cell_member,
@@ -215,6 +217,77 @@ class CellGroupModelAndServiceTests(CellGroupTestMixin, TestCase):
                     location="1 Oikos Way",
                     **invalid,
                 )
+
+    def test_leadership_reassignment_services_replace_only_the_cell_links(self):
+        group = self.create_group()
+
+        updated = assign_cell_group_leader(
+            cell_group=group,
+            leader=self.other_cell_leader,
+        )
+        updated = assign_cell_group_area_leader(
+            cell_group=updated,
+            area_leader=self.other_area_leader,
+        )
+
+        self.assertEqual(updated.leader, self.other_cell_leader)
+        self.assertEqual(updated.area_leader, self.other_area_leader)
+        self.assertTrue(self.cell_leader.is_active)
+        self.assertTrue(self.area_leader.is_active)
+
+    def test_area_leader_can_be_assigned_to_lead_only_their_supervised_cell(self):
+        group = self.create_group()
+
+        updated = assign_cell_group_leader(
+            cell_group=group,
+            leader=self.area_leader,
+        )
+
+        self.assertEqual(updated.leader, self.area_leader)
+        with self.assertRaises(ValidationError):
+            assign_cell_group_leader(
+                cell_group=group,
+                leader=self.other_area_leader,
+            )
+        group.refresh_from_db()
+        self.assertEqual(group.leader, self.area_leader)
+
+    def test_area_leader_replacement_preserves_invariant_atomically(self):
+        group = self.create_group(
+            leader=self.area_leader,
+            area_leader=self.area_leader,
+        )
+
+        with self.assertRaises(ValidationError):
+            assign_cell_group_area_leader(
+                cell_group=group,
+                area_leader=self.other_area_leader,
+            )
+
+        group.refresh_from_db()
+        self.assertEqual(group.leader, self.area_leader)
+        self.assertEqual(group.area_leader, self.area_leader)
+
+    def test_leadership_services_reject_inactive_users(self):
+        group = self.create_group()
+        self.other_cell_leader.is_active = False
+        self.other_cell_leader.save(update_fields=("is_active",))
+        self.other_area_leader.is_active = False
+        self.other_area_leader.save(update_fields=("is_active",))
+
+        with self.assertRaises(ValidationError) as leader_error:
+            assign_cell_group_leader(
+                cell_group=group,
+                leader=self.other_cell_leader,
+            )
+        with self.assertRaises(ValidationError) as area_error:
+            assign_cell_group_area_leader(
+                cell_group=group,
+                area_leader=self.other_area_leader,
+            )
+
+        self.assertIn("leader_id", leader_error.exception.message_dict)
+        self.assertIn("area_leader_id", area_error.exception.message_dict)
 
 
 class CellMemberModelAndServiceTests(CellGroupTestMixin, TestCase):

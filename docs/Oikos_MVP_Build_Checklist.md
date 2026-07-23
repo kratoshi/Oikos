@@ -225,14 +225,16 @@ Companion checklist for [Oikos_MVP_Build_Plan.md](./Oikos_MVP_Build_Plan.md). Th
   - [x] Verify multi-cell Cell Leader access and full supervising Area Leader action boundaries server-side.
   - [x] Cover directory, roster, assignment, Integration, transfer, capacity, outbox, delivery/retry, scope changes, and transaction rollback with automated tests.
 
-- [ ] **Backend 3.3 — Leadership assignment and revocation API**
-  - [ ] Implement Cell Leader assignment/replacement.
-  - [ ] Implement Area Leader assignment/replacement.
-  - [ ] Enforce Coordinator/Admin and assigned-Area-Leader permissions.
-  - [ ] Make reassignment atomic and preserve previous leaders' accounts.
-  - [ ] Permit Cell Leaders to lead multiple cells and the assigned Area Leader to lead that supervised cell.
-  - [ ] Reject Area Leader leadership outside their supervision and incompatible Area Leader reassignment.
-  - [ ] Verify a previous leader loses access only to the reassigned cell and retains other led-cell access.
+- [x] **Backend 3.3 — Leadership assignment and revocation API**
+  - [x] Implement a role-scoped Cell Group detail endpoint that immediately reflects leadership changes.
+  - [x] Implement Cell Leader assignment/replacement.
+  - [x] Implement Area Leader assignment/replacement.
+  - [x] Enforce Coordinator/Admin and assigned-Area-Leader permissions.
+  - [x] Make reassignment atomic and preserve previous leaders' accounts.
+  - [x] Permit Cell Leaders to lead multiple cells and the assigned Area Leader to lead that supervised cell.
+  - [x] Reject inactive/incompatible candidates, Area Leader leadership outside their supervision, incompatible Area Leader reassignment, and undeclared fields.
+  - [x] Verify a previous leader loses access only to the reassigned cell and retains other led-cell access.
+  - [x] Cover leadership services, endpoints, permissions, invariants, rollback, response freshness, and access revocation with automated tests.
 
 ### Frontend
 

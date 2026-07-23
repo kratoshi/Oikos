@@ -19,12 +19,16 @@ from firsttimers.serializers import FirstTimerDetailSerializer
 from .access import cell_groups_visible_to
 from .models import CellGroup, CellMember, CellMembership
 from .permissions import (
+    CanAssignAreaLeader,
+    CanAssignCellLeader,
     CanBulkTransferMembers,
     CanCreateCellGroup,
     CanManageCellRoster,
     CanViewCellRoster,
 )
 from .serializers import (
+    AssignAreaLeaderSerializer,
+    AssignCellLeaderSerializer,
     AssignFirstTimerSerializer,
     AssignmentResultSerializer,
     BasicCellGroupSerializer,
@@ -38,6 +42,8 @@ from .serializers import (
     UpdateCellMemberStatusSerializer,
 )
 from .services import (
+    assign_cell_group_area_leader,
+    assign_cell_group_leader,
     assign_first_timer_to_cell,
     create_cell_group,
     create_existing_cell_member,
@@ -111,6 +117,28 @@ class CellGroupListCreateView(APIView):
         )
 
 
+class CellGroupDetailView(APIView):
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request, cell_group_id):
+        cell_group = get_object_or_404(cell_group_queryset(), pk=cell_group_id)
+        if not cell_groups_visible_to(
+            CellGroup.objects.filter(pk=cell_group.pk),
+            request.user,
+        ).exists():
+            self.permission_denied(
+                request,
+                message="You do not have permission to view this Cell Group.",
+            )
+        serializer_class = (
+            BasicCellGroupSerializer
+            if request.user.role
+            in {UserRole.MEMBERSHIP_LEAD, UserRole.CALL_CENTRE_MEMBER}
+            else CellGroupSerializer
+        )
+        return Response(serializer_class(cell_group).data)
+
+
 class LeadershipOptionsView(APIView):
     permission_classes = [CanCreateCellGroup]
 
@@ -128,6 +156,49 @@ class LeadershipOptionsView(APIView):
             )
         queryset = queryset.order_by("first_name", "last_name", "username")
         return Response(LeadershipOptionSerializer(queryset, many=True).data)
+
+
+class AssignCellLeaderView(APIView):
+    permission_classes = [IsAuthenticated]
+
+    def post(self, request, cell_group_id):
+        cell_group = get_object_or_404(cell_group_queryset(), pk=cell_group_id)
+        permission = CanAssignCellLeader()
+        if not permission.has_object_permission(request, self, cell_group):
+            self.permission_denied(request, message=permission.message)
+
+        serializer = AssignCellLeaderSerializer(
+            data=request.data,
+            context={"cell_group": cell_group},
+        )
+        serializer.is_valid(raise_exception=True)
+        try:
+            cell_group = assign_cell_group_leader(
+                cell_group=cell_group,
+                leader=serializer.validated_data["leader"],
+            )
+        except DjangoValidationError as error:
+            raise_api_validation(error)
+        cell_group = get_object_or_404(cell_group_queryset(), pk=cell_group.pk)
+        return Response(CellGroupSerializer(cell_group).data)
+
+
+class AssignAreaLeaderView(APIView):
+    permission_classes = [CanAssignAreaLeader]
+
+    def post(self, request, cell_group_id):
+        cell_group = get_object_or_404(cell_group_queryset(), pk=cell_group_id)
+        serializer = AssignAreaLeaderSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        try:
+            cell_group = assign_cell_group_area_leader(
+                cell_group=cell_group,
+                area_leader=serializer.validated_data["area_leader"],
+            )
+        except DjangoValidationError as error:
+            raise_api_validation(error)
+        cell_group = get_object_or_404(cell_group_queryset(), pk=cell_group.pk)
+        return Response(CellGroupSerializer(cell_group).data)
 
 
 class CellGroupMembersView(APIView):

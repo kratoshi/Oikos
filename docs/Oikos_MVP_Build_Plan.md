@@ -403,6 +403,7 @@ This is the core value proposition of Oikos — build it carefully.
 
 ### Backend chunk 3.3 — Leadership assignment & revocation API
 **Work:**
+- `GET /api/cellgroups/{id}/` — retrieve current Cell Group leadership and details using the same church-wide/basic/scoped visibility rules as the Cell Group directory
 - `POST /api/cellgroups/{id}/assign-leader/` — set/replace `CellGroup.leader`. Permitted for Coordinator/Admin (any cell) or the cell's assigned Area Leader (supervised cells only). Eligible users are Cell Leaders or that cell's currently assigned Area Leader; the leader FK is non-unique so one user may lead multiple cells.
 - `POST /api/cellgroups/{id}/assign-area-leader/` — set/replace `CellGroup.area_leader`. Coordinator/Admin only
 - Both are "revoke and reassign" in one call — the previous leader/area leader is simply unlinked from the cell, their user account is untouched
@@ -415,6 +416,7 @@ This is the core value proposition of Oikos — build it carefully.
 - Cell Leader has no access to either endpoint
 - Reassignment is atomic and immediately reflected in `GET /api/cellgroups/{id}/`
 - Reassigning one cell removes the previous leader's access to that cell only; access to any other cells they lead remains intact
+- Inactive candidates, incompatible roles, cross-area Area Leader leadership, and undeclared request fields are rejected without changing the existing assignments
 
 **Gate:** ✅ Required before frontend chunk 3.3.
 

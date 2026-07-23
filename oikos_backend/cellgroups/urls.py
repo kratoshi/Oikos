@@ -1,7 +1,10 @@
 from django.urls import path
 
 from .views import (
+    AssignAreaLeaderView,
+    AssignCellLeaderView,
     AssignFirstTimerView,
+    CellGroupDetailView,
     CellGroupListCreateView,
     CellGroupMembersView,
     LeadershipOptionsView,
@@ -16,6 +19,21 @@ urlpatterns = [
         "leadership-options/",
         LeadershipOptionsView.as_view(),
         name="leadership-options",
+    ),
+    path(
+        "<int:cell_group_id>/",
+        CellGroupDetailView.as_view(),
+        name="detail",
+    ),
+    path(
+        "<int:cell_group_id>/assign-leader/",
+        AssignCellLeaderView.as_view(),
+        name="assign-leader",
+    ),
+    path(
+        "<int:cell_group_id>/assign-area-leader/",
+        AssignAreaLeaderView.as_view(),
+        name="assign-area-leader",
     ),
     path(
         "<int:cell_group_id>/members/",
