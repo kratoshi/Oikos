@@ -144,15 +144,17 @@ Companion checklist for [Oikos_MVP_Build_Plan.md](./Oikos_MVP_Build_Plan.md). Th
   - [x] Track stage age independently with `stage_changed_at`.
   - [x] Cover models, constraints, service atomicity, transitions, and notes with tests.
 
-- [ ] **Backend 2.2 — First Timer and Follow-Up API**
-  - [ ] Implement unauthenticated, create-only `POST /api/firsttimers/`.
-  - [ ] Reject client-supplied workflow, ownership, and internal source fields.
-  - [ ] Return only a generic confirmation and non-sensitive reference publicly.
-  - [ ] Implement protected list, detail, filtering, stage update, and notes APIs.
-  - [ ] Reject direct `Assigned`/`Integrated` transitions until their required Cell Group/member relationship exists.
-  - [ ] Enforce read-only follow-up access across every cell a user leads, including eligible Area Leaders acting as Cell Leader.
-  - [ ] Implement the 7-day overdue rule using `stage_changed_at`.
-  - [ ] Verify anonymous callers cannot read or modify stored records.
+- [x] **Backend 2.2 — First Timer and Follow-Up API**
+  - [x] Implement unauthenticated, create-only `POST /api/firsttimers/`.
+  - [x] Reject client-supplied workflow, ownership, and internal source fields.
+  - [x] Return only a generic confirmation and non-sensitive UUID reference publicly.
+  - [x] Default an omitted service date to the current local date.
+  - [x] Implement protected paginated list, UUID detail, filtering, stage update, and notes APIs.
+  - [x] Reject direct `Assigned`/`Integrated` transitions until their required Cell Group/member relationship exists.
+  - [x] Return no first-timer data to Cell/Area Leaders before Phase 3 provides a real assignment scope.
+  - [x] Implement the exact 7-full-day overdue boundary using `stage_changed_at`.
+  - [x] Verify anonymous callers cannot read or modify stored records.
+  - [x] Cover public safety, role permissions, filters, transitions, pagination, and append-only notes with API tests.
 
 ### Frontend
 
@@ -166,10 +168,10 @@ Companion checklist for [Oikos_MVP_Build_Plan.md](./Oikos_MVP_Build_Plan.md). Th
 
 - [ ] **Frontend 2.2 — Follow-up pipeline board**
   - [ ] Render all six pipeline stages in a Kanban-style board.
-  - [ ] Show owner, phone, and accurate days-in-stage on each card.
+  - [ ] Show phone, current Cell Group when assigned, and accurate days-in-stage on each card.
   - [ ] Implement persistent stage transitions for authorized users.
   - [ ] Implement the detail panel and append-only notes timeline.
-  - [ ] Give Cell Leaders a read-only board across all cells they lead; give Area Leaders the same view only for supervised cells they personally lead.
+  - [ ] After Phase 3 assignment, let Cell Leaders append notes for first-timers in cells they lead and Area Leaders append notes across supervised cells; keep stage movement read-only for both roles.
 
 - [ ] **Phase 2 gate — Public intake → New pipeline record → stage transition → note works end to end.**
 
@@ -196,6 +198,8 @@ Companion checklist for [Oikos_MVP_Build_Plan.md](./Oikos_MVP_Build_Plan.md). Th
   - [ ] Persist deduplicated email-outbox entries for the target cell's current Cell Leader and Area Leader as part of assignment.
   - [ ] Dispatch assignment emails immediately after commit through Resend; keep failed deliveries retryable without rolling back the assignment.
   - [ ] Verify unrelated leaders receive no email and reassignment notifies the newly selected cell's leaders.
+  - [ ] Allow the assigned Cell Leader and supervising Area Leader to view and append notes for linked first-timers while keeping stage transitions read-only.
+  - [ ] Revoke previous leaders' first-timer/note access immediately on Cell Group reassignment.
   - [ ] Implement member inactivation and reactivation without history loss.
   - [ ] Verify multi-cell Cell Leader access and Area Leader dual-leadership boundaries server-side.
 
