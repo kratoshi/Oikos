@@ -1,0 +1,335 @@
+from django.conf import settings
+from django.core.exceptions import ValidationError
+from django.core.validators import MinValueValidator
+from django.db import models
+from django.utils import timezone
+
+from accounts.roles import UserRole
+
+
+class MeetingDay(models.TextChoices):
+    MONDAY = "monday", "Monday"
+    TUESDAY = "tuesday", "Tuesday"
+    WEDNESDAY = "wednesday", "Wednesday"
+    THURSDAY = "thursday", "Thursday"
+    FRIDAY = "friday", "Friday"
+    SATURDAY = "saturday", "Saturday"
+    SUNDAY = "sunday", "Sunday"
+
+
+class CellGroup(models.Model):
+    name = models.CharField(max_length=255)
+    leader = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.PROTECT,
+        related_name="led_cell_groups",
+    )
+    area_leader = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        null=True,
+        blank=True,
+        on_delete=models.PROTECT,
+        related_name="supervised_cell_groups",
+    )
+    meeting_day = models.CharField(max_length=16, choices=MeetingDay.choices)
+    meeting_time = models.TimeField()
+    location = models.TextField()
+    capacity = models.PositiveIntegerField(
+        null=True,
+        blank=True,
+        validators=[MinValueValidator(1)],
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ("name", "id")
+        indexes = [
+            models.Index(fields=("area_leader", "name")),
+            models.Index(fields=("leader", "name")),
+        ]
+        constraints = [
+            models.CheckConstraint(
+                condition=models.Q(meeting_day__in=MeetingDay.values),
+                name="cellgroup_meeting_day_valid",
+            ),
+            models.CheckConstraint(
+                condition=models.Q(capacity__isnull=True)
+                | models.Q(capacity__gte=1),
+                name="cellgroup_capacity_positive",
+            ),
+        ]
+
+    def clean(self):
+        super().clean()
+        for field_name in ("name", "location"):
+            value = getattr(self, field_name)
+            if isinstance(value, str):
+                setattr(self, field_name, value.strip())
+
+        errors = {}
+        if not self.name:
+            errors["name"] = "Cell Group name cannot be blank."
+        if not self.location:
+            errors["location"] = "Cell Group location cannot be blank."
+
+        if (
+            self.area_leader_id is not None
+            and self.area_leader.role != UserRole.AREA_LEADER
+        ):
+            errors["area_leader"] = "The supervising user must be an Area Leader."
+
+        if self.leader_id is not None:
+            if self.leader.role == UserRole.CELL_LEADER:
+                pass
+            elif self.leader.role == UserRole.AREA_LEADER:
+                if self.area_leader_id != self.leader_id:
+                    errors["leader"] = (
+                        "An Area Leader may lead only a cell they supervise."
+                    )
+            else:
+                errors["leader"] = (
+                    "A Cell Group leader must be a Cell Leader or its supervising "
+                    "Area Leader."
+                )
+
+        if self.capacity is not None and self.capacity < 1:
+            errors["capacity"] = "Capacity must be at least 1."
+
+        if errors:
+            raise ValidationError(errors)
+
+    def __str__(self) -> str:
+        return self.name
+
+
+class CellMemberSource(models.TextChoices):
+    EXISTING_MEMBER = "existing_member", "Existing Member"
+    FIRST_TIMER = "first_timer", "First Timer"
+
+
+class CellMemberStatus(models.TextChoices):
+    ACTIVE = "active", "Active"
+    AT_RISK = "at_risk", "At-Risk"
+    CRITICAL = "critical", "Critical"
+    INACTIVE = "inactive", "Inactive"
+
+
+class CellMember(models.Model):
+    name = models.CharField(max_length=255)
+    phone = models.CharField(max_length=32, blank=True, default="")
+    source = models.CharField(max_length=32, choices=CellMemberSource.choices)
+    first_timer = models.OneToOneField(
+        "firsttimers.FirstTimer",
+        null=True,
+        blank=True,
+        on_delete=models.PROTECT,
+        related_name="cell_member",
+    )
+    joined_date = models.DateField(default=timezone.localdate)
+    status = models.CharField(
+        max_length=16,
+        choices=CellMemberStatus.choices,
+        default=CellMemberStatus.ACTIVE,
+    )
+    status_updated_at = models.DateTimeField(default=timezone.now, editable=False)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ("name", "id")
+        indexes = [
+            models.Index(fields=("status", "name")),
+            models.Index(fields=("source", "joined_date")),
+        ]
+        constraints = [
+            models.CheckConstraint(
+                condition=models.Q(source__in=CellMemberSource.values),
+                name="cellmember_source_valid",
+            ),
+            models.CheckConstraint(
+                condition=models.Q(status__in=CellMemberStatus.values),
+                name="cellmember_status_valid",
+            ),
+            models.CheckConstraint(
+                condition=(
+                    models.Q(
+                        source=CellMemberSource.EXISTING_MEMBER,
+                        first_timer__isnull=True,
+                    )
+                    | models.Q(
+                        source=CellMemberSource.FIRST_TIMER,
+                        first_timer__isnull=False,
+                    )
+                ),
+                name="cellmember_source_firsttimer_match",
+            ),
+        ]
+
+    def clean(self):
+        super().clean()
+        for field_name in ("name", "phone"):
+            value = getattr(self, field_name)
+            if isinstance(value, str):
+                setattr(self, field_name, value.strip())
+
+        errors = {}
+        if not self.name:
+            errors["name"] = "Member name cannot be blank."
+        if (
+            self.source == CellMemberSource.FIRST_TIMER
+            and self.first_timer_id is None
+        ):
+            errors["first_timer"] = (
+                "A first-timer member must link to a First Timer record."
+            )
+        if (
+            self.source == CellMemberSource.EXISTING_MEMBER
+            and self.first_timer_id is not None
+        ):
+            errors["first_timer"] = (
+                "An existing member cannot link to a First Timer record."
+            )
+
+        if errors:
+            raise ValidationError(errors)
+
+    def save(self, *args, **kwargs):
+        update_fields = kwargs.get("update_fields")
+        status_is_being_saved = update_fields is None or "status" in update_fields
+
+        if self.pk:
+            previous = (
+                type(self)
+                .objects.filter(pk=self.pk)
+                .values("status", "status_updated_at")
+                .first()
+            )
+            if (
+                previous is not None
+                and status_is_being_saved
+                and previous["status"] != self.status
+            ):
+                self.status_updated_at = timezone.now()
+                if update_fields is not None:
+                    kwargs["update_fields"] = set(update_fields) | {
+                        "status_updated_at"
+                    }
+            elif previous is not None:
+                self.status_updated_at = previous["status_updated_at"]
+                if (
+                    update_fields is not None
+                    and "status_updated_at" in update_fields
+                ):
+                    remaining_fields = set(update_fields) - {"status_updated_at"}
+                    if not remaining_fields:
+                        return
+                    kwargs["update_fields"] = remaining_fields
+
+        return super().save(*args, **kwargs)
+
+    @property
+    def current_membership(self):
+        return self.memberships.filter(ended_at__isnull=True).first()
+
+    @property
+    def current_cell(self):
+        membership = self.current_membership
+        return membership.cell_group if membership else None
+
+    def __str__(self) -> str:
+        return self.name
+
+
+class MembershipEndReason(models.TextChoices):
+    TRANSFERRED = "transferred", "Transferred"
+    REMOVED = "removed", "Removed"
+
+
+class CellMembership(models.Model):
+    member = models.ForeignKey(
+        CellMember,
+        on_delete=models.CASCADE,
+        related_name="memberships",
+    )
+    cell_group = models.ForeignKey(
+        CellGroup,
+        on_delete=models.PROTECT,
+        related_name="memberships",
+    )
+    started_at = models.DateTimeField(default=timezone.now)
+    ended_at = models.DateTimeField(null=True, blank=True)
+    ended_reason = models.CharField(
+        max_length=16,
+        choices=MembershipEndReason.choices,
+        blank=True,
+        default="",
+    )
+    ended_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name="ended_cell_memberships",
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ("started_at", "id")
+        indexes = [
+            models.Index(fields=("cell_group", "ended_at")),
+            models.Index(fields=("member", "started_at")),
+        ]
+        constraints = [
+            models.UniqueConstraint(
+                fields=("member",),
+                condition=models.Q(ended_at__isnull=True),
+                name="cellmembership_one_current_per_member",
+            ),
+            models.CheckConstraint(
+                condition=models.Q(ended_at__isnull=True)
+                | models.Q(ended_at__gte=models.F("started_at")),
+                name="cellmembership_end_not_before_start",
+            ),
+            models.CheckConstraint(
+                condition=(
+                    models.Q(ended_at__isnull=True, ended_reason="")
+                    | models.Q(
+                        ended_at__isnull=False,
+                        ended_reason__in=MembershipEndReason.values,
+                    )
+                ),
+                name="cellmembership_end_reason_match",
+            ),
+        ]
+
+    def clean(self):
+        super().clean()
+        errors = {}
+        if self.ended_at is None and self.ended_reason:
+            errors["ended_reason"] = (
+                "A current membership cannot have an end reason."
+            )
+        if self.ended_at is not None:
+            if self.ended_at < self.started_at:
+                errors["ended_at"] = (
+                    "Membership cannot end before it starts."
+                )
+            if not self.ended_reason:
+                errors["ended_reason"] = (
+                    "An ended membership must include an end reason."
+                )
+
+        if errors:
+            raise ValidationError(errors)
+
+    @property
+    def is_current(self):
+        return self.ended_at is None
+
+    @property
+    def retention_started_at(self):
+        return self.started_at
+
+    def __str__(self) -> str:
+        return f"{self.member} — {self.cell_group}"

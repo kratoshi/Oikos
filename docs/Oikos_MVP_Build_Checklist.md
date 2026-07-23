@@ -189,15 +189,17 @@ Companion checklist for [Oikos_MVP_Build_Plan.md](./Oikos_MVP_Build_Plan.md). Th
 
 ### Backend
 
-- [ ] **Backend 3.1 — Cell Group and Cell Member models**
-  - [ ] Implement `CellGroup`, person-level `CellMember`, and historical `CellMembership` assignment rows with their required fields and constraints.
-  - [ ] Enforce one current membership per person while preserving closed memberships and their original cell context.
-  - [ ] Allow a Cell Leader to lead multiple cells and an Area Leader to supervise multiple cells.
-  - [ ] Allow an Area Leader to lead only cells where that same user is the assigned Area Leader.
-  - [ ] Support existing-member and first-timer member sources.
-  - [ ] Require a linked active member before a first-timer can become Integrated.
-  - [ ] Store a retention epoch that restarts when an assigned first-timer moves to another cell.
-  - [ ] Keep inactive members queryable and preserve their histories.
+- [x] **Backend 3.1 — Cell Group and Cell Member models**
+  - [x] Implement `CellGroup`, person-level `CellMember`, and historical `CellMembership` assignment rows with their required fields and constraints.
+  - [x] Require one eligible Cell Leader per group while allowing that leader to lead multiple groups.
+  - [x] Enforce one current membership per person while preserving closed memberships and their original cell context.
+  - [x] Allow a Cell Leader to lead multiple cells and an Area Leader to supervise multiple cells.
+  - [x] Allow an Area Leader to lead only cells where that same user is the assigned Area Leader.
+  - [x] Support existing-member and first-timer member sources with a unique FirstTimer link.
+  - [x] Provide and test the linked-active-current-membership predicate required by the Phase 3.2 Integration flow.
+  - [x] Store each membership's start as the retention epoch that restarts when an assigned first-timer moves to another cell.
+  - [x] Keep inactive members queryable and preserve their current/historical memberships.
+  - [x] Add atomic creation services, Django admin registration, database migrations, model validation, and automated constraint/service tests.
 
 - [ ] **Backend 3.2 — Cell Group and Member API**
   - [ ] Implement and test `IsAreaLeaderForCell`, `IsLeaderForCell`, and `IsLeaderForAssignedFirstTimer` against the real relationships.
