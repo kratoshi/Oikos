@@ -7,6 +7,8 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { CurrentUser, UserRole } from "../api/auth";
 import {
+  assignCellGroupAreaLeader,
+  assignCellGroupLeader,
   createCellGroup,
   listCellGroups,
   listLeadershipOptions,
@@ -22,6 +24,8 @@ vi.mock("../api/cellGroups", async (importOriginal) => {
   const original = await importOriginal<typeof import("../api/cellGroups")>();
   return {
     ...original,
+    assignCellGroupAreaLeader: vi.fn(),
+    assignCellGroupLeader: vi.fn(),
     listCellGroups: vi.fn(),
     listLeadershipOptions: vi.fn(),
     createCellGroup: vi.fn(),
@@ -31,6 +35,8 @@ vi.mock("../api/cellGroups", async (importOriginal) => {
 const mockedList = vi.mocked(listCellGroups);
 const mockedOptions = vi.mocked(listLeadershipOptions);
 const mockedCreate = vi.mocked(createCellGroup);
+const mockedAssignLeader = vi.mocked(assignCellGroupLeader);
+const mockedAssignAreaLeader = vi.mocked(assignCellGroupAreaLeader);
 
 const areaLeader: LeadershipOption = {
   id: 5,
@@ -50,6 +56,13 @@ const cellLeader: LeadershipOption = {
   id: 6,
   username: "chidi-cell",
   first_name: "Chidi",
+  last_name: "Leader",
+  role: "cell_leader",
+};
+const replacementCellLeader: LeadershipOption = {
+  id: 8,
+  username: "ngozi-cell",
+  first_name: "Ngozi",
   last_name: "Leader",
   role: "cell_leader",
 };
@@ -120,11 +133,14 @@ describe("CellGroupsPage", () => {
     mockedList.mockReset();
     mockedOptions.mockReset();
     mockedCreate.mockReset();
+    mockedAssignLeader.mockReset();
+    mockedAssignAreaLeader.mockReset();
     mockedList.mockResolvedValue([graceCell]);
     mockedOptions.mockResolvedValue([
       areaLeader,
       otherAreaLeader,
       cellLeader,
+      replacementCellLeader,
     ]);
   });
 
@@ -463,5 +479,232 @@ describe("CellGroupsPage", () => {
     expect(
       within(dialog).getByRole("button", { name: "Try again" }),
     ).toBeInTheDocument();
+  });
+
+  it("lets an Admin confirm a Cell Leader reassignment and updates the card immediately", async () => {
+    const interaction = userEvent.setup();
+    mockedAssignLeader.mockResolvedValue({
+      ...graceCell,
+      leader: replacementCellLeader,
+    });
+    renderPage();
+    await screen.findByRole("heading", { name: "Grace Cell" });
+
+    await interaction.click(
+      screen.getByRole("button", {
+        name: "Manage leadership for Grace Cell",
+      }),
+    );
+    const dialog = screen.getByRole("dialog");
+    const leaderPicker = within(dialog).getByLabelText("New Cell Leader");
+    expect(within(leaderPicker).getByText("Ngozi Leader")).toBeInTheDocument();
+    expect(
+      within(leaderPicker).getByText(
+        "Amara Area (supervising Area Leader)",
+      ),
+    ).toBeInTheDocument();
+    expect(within(leaderPicker).queryByText("Other Area")).not.toBeInTheDocument();
+
+    await interaction.selectOptions(
+      leaderPicker,
+      String(replacementCellLeader.id),
+    );
+    await interaction.click(
+      within(dialog).getByRole("button", {
+        name: "Review Cell Leader change",
+      }),
+    );
+    expect(
+      within(dialog).getByText(/Assign Ngozi Leader as Cell Leader/),
+    ).toBeInTheDocument();
+    await interaction.click(
+      within(dialog).getByRole("button", { name: "Confirm reassignment" }),
+    );
+
+    expect(mockedAssignLeader).toHaveBeenCalledWith(
+      graceCell.id,
+      replacementCellLeader.id,
+    );
+    expect(
+      await screen.findByText(
+        "Grace Cell's Cell Leader is now Ngozi Leader.",
+      ),
+    ).toBeInTheDocument();
+    expect(screen.getAllByText("Ngozi Leader").length).toBeGreaterThan(0);
+  });
+
+  it("gives a supervising Area Leader only the Cell Leader reassignment control", async () => {
+    const interaction = userEvent.setup();
+    authenticateAs("area_leader");
+    mockedOptions.mockResolvedValue([
+      areaLeader,
+      cellLeader,
+      replacementCellLeader,
+    ]);
+    mockedList.mockResolvedValue([
+      graceCell,
+      {
+        ...graceCell,
+        id: 11,
+        name: "Outside Cell",
+        area_leader: otherAreaLeader,
+      },
+    ]);
+    renderPage();
+    await screen.findByRole("heading", { name: "Grace Cell" });
+
+    expect(
+      screen.queryByRole("button", {
+        name: "Manage leadership for Grace Cell",
+      }),
+    ).not.toBeInTheDocument();
+    await interaction.click(
+      screen.getByRole("button", {
+        name: "Reassign Cell Leader for Grace Cell",
+      }),
+    );
+    const dialog = screen.getByRole("dialog");
+    expect(within(dialog).getByLabelText("New Cell Leader")).toBeInTheDocument();
+    expect(
+      within(dialog).queryByLabelText("New Area Leader"),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", {
+        name: "Reassign Cell Leader for Outside Cell",
+      }),
+    ).not.toBeInTheDocument();
+  });
+
+  it("lets a Coordinator reassign an Area Leader and updates the card immediately", async () => {
+    const interaction = userEvent.setup();
+    authenticateAs("coordinator");
+    mockedAssignAreaLeader.mockResolvedValue({
+      ...graceCell,
+      area_leader: otherAreaLeader,
+    });
+    renderPage();
+    await screen.findByRole("heading", { name: "Grace Cell" });
+    await interaction.click(
+      screen.getByRole("button", {
+        name: "Manage leadership for Grace Cell",
+      }),
+    );
+    const dialog = screen.getByRole("dialog");
+    expect(within(dialog).getByLabelText("New Cell Leader")).toBeInTheDocument();
+    await interaction.selectOptions(
+      within(dialog).getByLabelText("New Area Leader"),
+      String(otherAreaLeader.id),
+    );
+    await interaction.click(
+      within(dialog).getByRole("button", {
+        name: "Review Area Leader change",
+      }),
+    );
+    await interaction.click(
+      within(dialog).getByRole("button", { name: "Confirm reassignment" }),
+    );
+
+    expect(mockedAssignAreaLeader).toHaveBeenCalledWith(
+      graceCell.id,
+      otherAreaLeader.id,
+    );
+    expect(
+      await screen.findByText(
+        "Grace Cell's Area Leader is now Other Area.",
+      ),
+    ).toBeInTheDocument();
+    expect(screen.getAllByText("Other Area").length).toBeGreaterThan(0);
+  });
+
+  it.each([
+    "cell_leader",
+    "membership_lead",
+    "call_centre_member",
+  ] satisfies UserRole[])(
+    "does not expose leadership management to a %s",
+    async (role) => {
+      authenticateAs(role);
+      renderPage();
+      await screen.findByRole("heading", { name: "Grace Cell" });
+
+      expect(
+        screen.queryByRole("button", {
+          name: /leadership for Grace Cell|Reassign Cell Leader for Grace Cell/,
+        }),
+      ).not.toBeInTheDocument();
+    },
+  );
+
+  it("blocks an incompatible Area Leader change until Cell leadership changes", async () => {
+    const interaction = userEvent.setup();
+    mockedList.mockResolvedValue([
+      {
+        ...graceCell,
+        leader: areaLeader,
+      },
+    ]);
+    renderPage();
+    await screen.findByRole("heading", { name: "Grace Cell" });
+    await interaction.click(
+      screen.getByRole("button", {
+        name: "Manage leadership for Grace Cell",
+      }),
+    );
+    const dialog = screen.getByRole("dialog");
+
+    await interaction.selectOptions(
+      within(dialog).getByLabelText("New Area Leader"),
+      String(otherAreaLeader.id),
+    );
+
+    expect(
+      within(dialog).getByText(
+        /Amara Area also leads this cell. Assign a Cell Leader first/,
+      ),
+    ).toBeInTheDocument();
+    expect(
+      within(dialog).getByRole("button", {
+        name: "Review Area Leader change",
+      }),
+    ).toBeDisabled();
+    expect(mockedAssignAreaLeader).not.toHaveBeenCalled();
+  });
+
+  it("displays server leadership validation and keeps the dialog open", async () => {
+    const interaction = userEvent.setup();
+    mockedAssignAreaLeader.mockRejectedValue(
+      axiosFailure({
+        leader: [
+          "Assign a compatible Cell Leader before changing the Area Leader.",
+        ],
+      }),
+    );
+    renderPage();
+    await screen.findByRole("heading", { name: "Grace Cell" });
+    await interaction.click(
+      screen.getByRole("button", {
+        name: "Manage leadership for Grace Cell",
+      }),
+    );
+    const dialog = screen.getByRole("dialog");
+    await interaction.selectOptions(
+      within(dialog).getByLabelText("New Area Leader"),
+      String(otherAreaLeader.id),
+    );
+    await interaction.click(
+      within(dialog).getByRole("button", {
+        name: "Review Area Leader change",
+      }),
+    );
+    await interaction.click(
+      within(dialog).getByRole("button", { name: "Confirm reassignment" }),
+    );
+
+    expect(
+      await within(dialog).findByText(
+        "Assign a compatible Cell Leader before changing the Area Leader.",
+      ),
+    ).toBeInTheDocument();
+    expect(screen.getByRole("dialog")).toBeInTheDocument();
   });
 });

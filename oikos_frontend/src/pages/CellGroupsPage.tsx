@@ -11,6 +11,8 @@ import type {
 import type { CurrentUser } from "../api/auth";
 import { useAuth } from "../auth/AuthContext";
 import {
+  useAssignCellGroupAreaLeader,
+  useAssignCellGroupLeader,
   useCellGroups,
   useCreateCellGroup,
   useLeadershipOptions,
@@ -53,9 +55,11 @@ function formatMeetingTime(value: string) {
 
 function CellGroupCard({
   cellGroup,
+  onManageLeadership,
   user,
 }: {
   cellGroup: CellGroup;
+  onManageLeadership?: () => void;
   user: CurrentUser;
 }) {
   const isCellLeader = cellGroup.leader.id === user.id;
@@ -157,15 +161,393 @@ function CellGroupCard({
             : `${memberCount} of ${cellGroup.capacity} capacity`}
         </p>
       )}
-      {!["membership_lead", "call_centre_member"].includes(user.role) && (
-        <Link
-          to={`/cell-groups/${cellGroup.id}`}
-          className="mt-5 inline-flex w-fit rounded-full bg-emerald-50 px-4 py-2.5 text-sm font-bold text-emerald-800 transition hover:bg-emerald-100"
-        >
-          View roster
-        </Link>
-      )}
+      <div className="mt-5 flex flex-wrap gap-2">
+        {!["membership_lead", "call_centre_member"].includes(user.role) && (
+          <Link
+            to={`/cell-groups/${cellGroup.id}`}
+            className="inline-flex w-fit rounded-full bg-emerald-50 px-4 py-2.5 text-sm font-bold text-emerald-800 transition hover:bg-emerald-100"
+          >
+            View roster
+          </Link>
+        )}
+        {onManageLeadership && (
+          <button
+            type="button"
+            onClick={onManageLeadership}
+            aria-label={`${
+              user.role === "area_leader"
+                ? "Reassign Cell Leader"
+                : "Manage leadership"
+            } for ${cellGroup.name}`}
+            className="rounded-full border border-amber-300 bg-amber-50 px-4 py-2.5 text-sm font-bold text-amber-900 transition hover:bg-amber-100"
+          >
+            {user.role === "area_leader"
+              ? "Reassign Cell Leader"
+              : "Manage leadership"}
+          </button>
+        )}
+      </div>
     </article>
+  );
+}
+
+type LeadershipChange = "leader" | "area_leader";
+
+function LeadershipManagementDialog({
+  cellGroup,
+  onChanged,
+  onClose,
+  options,
+  optionsError,
+  optionsPending,
+  retryOptions,
+  user,
+}: {
+  cellGroup: CellGroup;
+  onChanged: (message: string) => void;
+  onClose: () => void;
+  options: LeadershipOption[];
+  optionsError: boolean;
+  optionsPending: boolean;
+  retryOptions: () => void;
+  user: CurrentUser;
+}) {
+  const [leaderId, setLeaderId] = useState(String(cellGroup.leader.id));
+  const [areaLeaderId, setAreaLeaderId] = useState(
+    cellGroup.area_leader ? String(cellGroup.area_leader.id) : "",
+  );
+  const [pendingChange, setPendingChange] =
+    useState<LeadershipChange | null>(null);
+  const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
+  const [error, setError] = useState<string | null>(null);
+  const leaderMutation = useAssignCellGroupLeader();
+  const areaLeaderMutation = useAssignCellGroupAreaLeader();
+  const canAssignAreaLeader =
+    user.role === "admin" || user.role === "coordinator";
+  const leaderOptions = options.filter(
+    (option) =>
+      option.role === "cell_leader" ||
+      option.id === cellGroup.area_leader?.id,
+  );
+  const areaLeaderOptions = options.filter(
+    (option) => option.role === "area_leader",
+  );
+  const selectedLeader = leaderOptions.find(
+    (option) => option.id === Number(leaderId),
+  );
+  const selectedAreaLeader = areaLeaderOptions.find(
+    (option) => option.id === Number(areaLeaderId),
+  );
+  const areaLeaderAlsoLeads =
+    cellGroup.area_leader?.id === cellGroup.leader.id;
+  const incompatibleAreaChange =
+    areaLeaderAlsoLeads &&
+    Boolean(areaLeaderId) &&
+    Number(areaLeaderId) !== cellGroup.area_leader?.id;
+  const mutationPending =
+    leaderMutation.isPending || areaLeaderMutation.isPending;
+
+  function showMutationError(
+    mutationError: unknown,
+    fields: string[],
+    fallback: string,
+  ) {
+    const errors = apiFieldErrors(mutationError);
+    setFieldErrors(errors);
+    if (!fields.some((field) => Boolean(errors[field]))) {
+      setError(apiErrorMessage(mutationError, fallback));
+    }
+  }
+
+  function confirmChange() {
+    setError(null);
+    setFieldErrors({});
+
+    if (pendingChange === "leader") {
+      leaderMutation.mutate(
+        { cellGroupId: cellGroup.id, leaderId: Number(leaderId) },
+        {
+          onSuccess: (updated) => {
+            setLeaderId(String(updated.leader.id));
+            setPendingChange(null);
+            onChanged(
+              `${updated.name}'s Cell Leader is now ${personName(updated.leader)}.`,
+            );
+          },
+          onError: (mutationError) =>
+            showMutationError(
+              mutationError,
+              ["leader", "leader_id"],
+              "The Cell Leader could not be reassigned. Please try again.",
+            ),
+        },
+      );
+      return;
+    }
+
+    if (pendingChange === "area_leader") {
+      areaLeaderMutation.mutate(
+        {
+          cellGroupId: cellGroup.id,
+          areaLeaderId: Number(areaLeaderId),
+        },
+        {
+          onSuccess: (updated) => {
+            setAreaLeaderId(
+              updated.area_leader ? String(updated.area_leader.id) : "",
+            );
+            setPendingChange(null);
+            onChanged(
+              `${updated.name}'s Area Leader is now ${
+                updated.area_leader
+                  ? personName(updated.area_leader)
+                  : "not assigned"
+              }.`,
+            );
+          },
+          onError: (mutationError) =>
+            showMutationError(
+              mutationError,
+              ["area_leader", "area_leader_id", "leader"],
+              "The Area Leader could not be reassigned. Please try again.",
+            ),
+        },
+      );
+    }
+  }
+
+  const confirmationName =
+    pendingChange === "leader"
+      ? selectedLeader && personName(selectedLeader)
+      : selectedAreaLeader && personName(selectedAreaLeader);
+
+  return (
+    <div className="fixed inset-0 z-50 grid place-items-center overflow-y-auto bg-stone-950/55 p-4 backdrop-blur-sm">
+      <section
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="manage-leadership-title"
+        className="my-6 w-full max-w-2xl rounded-[2rem] bg-white shadow-2xl"
+      >
+        <div className="flex items-start justify-between gap-5 border-b border-stone-200 p-6 md:p-8">
+          <div>
+            <p className="text-xs font-bold uppercase tracking-[0.18em] text-amber-700">
+              Leadership
+            </p>
+            <h2
+              id="manage-leadership-title"
+              className="mt-2 font-serif text-3xl font-bold"
+            >
+              Manage {cellGroup.name}
+            </h2>
+            <p className="mt-2 text-stone-600">
+              Reassign accountability without changing either user account.
+            </p>
+          </div>
+          <button
+            type="button"
+            aria-label="Close leadership management"
+            onClick={onClose}
+            disabled={mutationPending}
+            className="grid size-10 shrink-0 place-items-center rounded-full border border-stone-300 text-xl text-stone-600 disabled:opacity-60"
+          >
+            ×
+          </button>
+        </div>
+
+        {optionsError ? (
+          <div className="p-8 text-center">
+            <p role="alert" className="text-red-800">
+              Leadership choices could not be loaded.
+            </p>
+            <button
+              type="button"
+              onClick={retryOptions}
+              className="mt-5 rounded-full bg-red-800 px-6 py-3 font-semibold text-white"
+            >
+              Try again
+            </button>
+          </div>
+        ) : (
+          <div className="space-y-6 p-6 md:p-8">
+            {error && (
+              <p
+                role="alert"
+                className="rounded-2xl bg-red-50 px-4 py-3 text-sm text-red-800"
+              >
+                {error}
+              </p>
+            )}
+
+            <section className="rounded-3xl border border-stone-200 p-5">
+              <p className="text-xs font-bold uppercase tracking-[0.14em] text-stone-500">
+                Current Cell Leader
+              </p>
+              <p className="mt-1 font-serif text-xl font-bold">
+                {personName(cellGroup.leader)}
+              </p>
+              <label
+                htmlFor="replacement-cell-leader"
+                className="mt-5 block text-sm font-semibold"
+              >
+                New Cell Leader
+              </label>
+              <select
+                id="replacement-cell-leader"
+                value={leaderId}
+                disabled={optionsPending || mutationPending}
+                onChange={(event) => {
+                  setLeaderId(event.target.value);
+                  setPendingChange(null);
+                  setFieldErrors({});
+                  setError(null);
+                }}
+                className="mt-2 w-full rounded-2xl border border-stone-300 bg-white px-4 py-3 disabled:bg-stone-100"
+              >
+                <option value="">
+                  {optionsPending ? "Loading leaders…" : "Select a Cell Leader"}
+                </option>
+                {leaderOptions.map((option) => (
+                  <option key={option.id} value={option.id}>
+                    {personName(option)}
+                    {option.role === "area_leader"
+                      ? " (supervising Area Leader)"
+                      : ""}
+                  </option>
+                ))}
+              </select>
+              <FieldError
+                id="replacement-cell-leader-error"
+                message={
+                  fieldErrors.leader_id ??
+                  (pendingChange === "leader" ? fieldErrors.leader : undefined)
+                }
+              />
+              <button
+                type="button"
+                disabled={
+                  mutationPending ||
+                  !leaderId ||
+                  Number(leaderId) === cellGroup.leader.id
+                }
+                onClick={() => setPendingChange("leader")}
+                className="mt-4 rounded-full bg-emerald-700 px-5 py-2.5 text-sm font-bold text-white disabled:opacity-50"
+              >
+                Review Cell Leader change
+              </button>
+            </section>
+
+            {canAssignAreaLeader && (
+              <section className="rounded-3xl border border-stone-200 p-5">
+                <p className="text-xs font-bold uppercase tracking-[0.14em] text-stone-500">
+                  Current Area Leader
+                </p>
+                <p className="mt-1 font-serif text-xl font-bold">
+                  {cellGroup.area_leader
+                    ? personName(cellGroup.area_leader)
+                    : "Not assigned"}
+                </p>
+                <label
+                  htmlFor="replacement-area-leader"
+                  className="mt-5 block text-sm font-semibold"
+                >
+                  New Area Leader
+                </label>
+                <select
+                  id="replacement-area-leader"
+                  value={areaLeaderId}
+                  disabled={optionsPending || mutationPending}
+                  onChange={(event) => {
+                    setAreaLeaderId(event.target.value);
+                    setPendingChange(null);
+                    setFieldErrors({});
+                    setError(null);
+                  }}
+                  className="mt-2 w-full rounded-2xl border border-stone-300 bg-white px-4 py-3 disabled:bg-stone-100"
+                >
+                  <option value="">
+                    {optionsPending
+                      ? "Loading Area Leaders…"
+                      : "Select an Area Leader"}
+                  </option>
+                  {areaLeaderOptions.map((option) => (
+                    <option key={option.id} value={option.id}>
+                      {personName(option)}
+                    </option>
+                  ))}
+                </select>
+                {incompatibleAreaChange && (
+                  <p
+                    role="alert"
+                    className="mt-3 rounded-2xl bg-amber-50 px-4 py-3 text-sm leading-6 text-amber-950"
+                  >
+                    {personName(cellGroup.area_leader!)} also leads this cell.
+                    Assign a Cell Leader first, then change the Area Leader.
+                  </p>
+                )}
+                <FieldError
+                  id="replacement-area-leader-error"
+                  message={
+                    fieldErrors.area_leader_id ??
+                    fieldErrors.area_leader ??
+                    (pendingChange === "area_leader"
+                      ? fieldErrors.leader
+                      : undefined)
+                  }
+                />
+                <button
+                  type="button"
+                  disabled={
+                    mutationPending ||
+                    !areaLeaderId ||
+                    Number(areaLeaderId) === cellGroup.area_leader?.id ||
+                    incompatibleAreaChange
+                  }
+                  onClick={() => setPendingChange("area_leader")}
+                  className="mt-4 rounded-full bg-amber-600 px-5 py-2.5 text-sm font-bold text-white disabled:opacity-50"
+                >
+                  Review Area Leader change
+                </button>
+              </section>
+            )}
+
+            {pendingChange && confirmationName && (
+              <section className="rounded-3xl border border-amber-300 bg-amber-50 p-5">
+                <h3 className="font-serif text-xl font-bold text-amber-950">
+                  Confirm leadership change
+                </h3>
+                <p className="mt-2 text-sm leading-6 text-amber-950">
+                  Assign {confirmationName} as{" "}
+                  {pendingChange === "leader"
+                    ? "Cell Leader"
+                    : "Area Leader"}{" "}
+                  for {cellGroup.name}? The current assignment will be replaced
+                  immediately.
+                </p>
+                <div className="mt-4 flex flex-wrap justify-end gap-3">
+                  <button
+                    type="button"
+                    onClick={() => setPendingChange(null)}
+                    disabled={mutationPending}
+                    className="rounded-full border border-amber-400 px-5 py-2.5 text-sm font-bold text-amber-950"
+                  >
+                    Keep current leadership
+                  </button>
+                  <button
+                    type="button"
+                    onClick={confirmChange}
+                    disabled={mutationPending}
+                    className="rounded-full bg-amber-700 px-5 py-2.5 text-sm font-bold text-white disabled:opacity-60"
+                  >
+                    {mutationPending ? "Reassigning…" : "Confirm reassignment"}
+                  </button>
+                </div>
+              </section>
+            )}
+          </div>
+        )}
+      </section>
+    </div>
   );
 }
 
@@ -572,6 +954,9 @@ function CreateCellGroupDialog({
 export function CellGroupsPage() {
   const { user } = useAuth();
   const [isCreateOpen, setIsCreateOpen] = useState(false);
+  const [managedCellGroupId, setManagedCellGroupId] = useState<number | null>(
+    null,
+  );
   const [notice, setNotice] = useState<string | null>(null);
   const directoryQuery = useCellGroups();
   const canCreate =
@@ -583,6 +968,9 @@ export function CellGroupsPage() {
   if (!user) return null;
 
   const cellGroups = directoryQuery.data ?? [];
+  const managedCellGroup = cellGroups.find(
+    (cellGroup) => cellGroup.id === managedCellGroupId,
+  );
   const isAssignmentDirectory =
     user.role === "membership_lead" || user.role === "call_centre_member";
 
@@ -701,6 +1089,17 @@ export function CellGroupsPage() {
               key={cellGroup.id}
               cellGroup={cellGroup}
               user={user}
+              onManageLeadership={
+                user.role === "admin" ||
+                user.role === "coordinator" ||
+                (user.role === "area_leader" &&
+                  cellGroup.area_leader?.id === user.id)
+                  ? () => {
+                      setNotice(null);
+                      setManagedCellGroupId(cellGroup.id);
+                    }
+                  : undefined
+              }
             />
           ))}
         </section>
@@ -718,6 +1117,19 @@ export function CellGroupsPage() {
             setIsCreateOpen(false);
             setNotice(`${created.name} was created successfully.`);
           }}
+        />
+      )}
+
+      {managedCellGroup && canCreate && (
+        <LeadershipManagementDialog
+          cellGroup={managedCellGroup}
+          user={user}
+          options={optionsQuery.data ?? []}
+          optionsPending={optionsQuery.isPending}
+          optionsError={optionsQuery.isError}
+          retryOptions={() => void optionsQuery.refetch()}
+          onClose={() => setManagedCellGroupId(null)}
+          onChanged={setNotice}
         />
       )}
     </div>

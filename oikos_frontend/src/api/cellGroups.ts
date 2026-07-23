@@ -105,6 +105,28 @@ export async function createCellGroup(input: CreateCellGroupInput) {
   return response.data;
 }
 
+export async function assignCellGroupLeader(
+  cellGroupId: number,
+  leaderId: number,
+) {
+  const response = await apiClient.post<CellGroup>(
+    `/cellgroups/${cellGroupId}/assign-leader/`,
+    { leader_id: leaderId },
+  );
+  return response.data;
+}
+
+export async function assignCellGroupAreaLeader(
+  cellGroupId: number,
+  areaLeaderId: number,
+) {
+  const response = await apiClient.post<CellGroup>(
+    `/cellgroups/${cellGroupId}/assign-area-leader/`,
+    { area_leader_id: areaLeaderId },
+  );
+  return response.data;
+}
+
 export async function getCellGroup(cellGroupId: number) {
   const response = await apiClient.get<CellGroup>(
     `/cellgroups/${cellGroupId}/`,

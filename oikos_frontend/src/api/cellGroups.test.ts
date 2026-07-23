@@ -3,6 +3,8 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { apiClient } from "./client";
 import {
+  assignCellGroupAreaLeader,
+  assignCellGroupLeader,
   assignFirstTimer,
   createCellMember,
   createCellGroup,
@@ -134,6 +136,32 @@ describe("Cell Group API", () => {
         "post",
         "/cellgroups/9/transfer-members/",
         { member_ids: [14, 15] },
+      ],
+    ]);
+  });
+
+  it("posts leadership replacements to their dedicated endpoints", async () => {
+    const updated = { id: 7, name: "Grace Cell" } as CellGroup;
+    const adapter = vi.fn(async (config: InternalAxiosRequestConfig) =>
+      response(config, updated),
+    );
+    apiClient.defaults.adapter = adapter;
+
+    await expect(assignCellGroupLeader(7, 12)).resolves.toEqual(updated);
+    await expect(assignCellGroupAreaLeader(7, 10)).resolves.toEqual(updated);
+
+    expect(
+      adapter.mock.calls.map(([config]) => [
+        config.method,
+        config.url,
+        JSON.parse(config.data as string),
+      ]),
+    ).toEqual([
+      ["post", "/cellgroups/7/assign-leader/", { leader_id: 12 }],
+      [
+        "post",
+        "/cellgroups/7/assign-area-leader/",
+        { area_leader_id: 10 },
       ],
     ]);
   });

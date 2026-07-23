@@ -262,14 +262,14 @@ Companion checklist for [Oikos_MVP_Build_Plan.md](./Oikos_MVP_Build_Plan.md). Th
   - [x] Synchronize pipeline, details, rosters, and directory counts without a full reload.
   - [x] Cover API contracts, route/role boundaries, member creation, assignment, Integration, status changes, transfer confirmation, capacity/retention feedback, and cache synchronization with automated tests.
 
-- [ ] **Frontend 3.3 — Leadership management**
-  - [ ] Implement church-wide leadership management for Admins and Coordinators.
-  - [ ] Implement Cell Leader reassignment for Area Leaders across their supervised cells.
-  - [ ] Filter leader pickers to Cell Leaders plus the selected cell's assigned Area Leader.
-  - [ ] Reflect assignments immediately in directories and roster headers.
-  - [ ] Explain and handle the invariant error when changing an Area Leader who also leads that cell.
+- [x] **Frontend 3.3 — Leadership management**
+  - [x] Implement church-wide leadership management for Admins and Coordinators.
+  - [x] Implement Cell Leader reassignment for Area Leaders across their supervised cells.
+  - [x] Filter leader pickers to Cell Leaders plus the selected cell's assigned Area Leader.
+  - [x] Reflect assignments immediately in directories and roster headers.
+  - [x] Explain and handle the invariant error when changing an Area Leader who also leads that cell.
 
-- [ ] **Phase 3 gate — Member addition, Call Centre assignment, restricted Integration, basic assignment-directory access, retention-resetting transfer, capacity warnings, Area Leader cell creation/bulk transfer, multi-cell leadership, supervised Area Leader dual leadership, and invariant-safe reassignment work end to end.**
+- [x] **Phase 3 gate — Member addition, Call Centre assignment, restricted Integration, basic assignment-directory access, retention-resetting transfer, capacity warnings, Area Leader cell creation/bulk transfer, multi-cell leadership, supervised Area Leader dual leadership, and invariant-safe reassignment work end to end.**
 
 ---
 

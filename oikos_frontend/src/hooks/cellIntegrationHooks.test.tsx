@@ -4,11 +4,14 @@ import type { PropsWithChildren } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import {
+  assignCellGroupAreaLeader,
+  assignCellGroupLeader,
   assignFirstTimer,
   createCellMember,
   transferCellMembers,
   updateCellMemberStatus,
   type AssignmentResult,
+  type CellGroup,
   type CellMember,
   type TransferResult,
 } from "../api/cellGroups";
@@ -18,6 +21,8 @@ import {
 } from "../api/firstTimers";
 import {
   cellGroupKeys,
+  useAssignCellGroupAreaLeader,
+  useAssignCellGroupLeader,
   useAssignFirstTimer,
   useCreateCellMember,
   useTransferCellMembers,
@@ -32,6 +37,8 @@ vi.mock("../api/cellGroups", async (importOriginal) => {
   const original = await importOriginal<typeof import("../api/cellGroups")>();
   return {
     ...original,
+    assignCellGroupAreaLeader: vi.fn(),
+    assignCellGroupLeader: vi.fn(),
     assignFirstTimer: vi.fn(),
     createCellMember: vi.fn(),
     transferCellMembers: vi.fn(),
@@ -47,6 +54,8 @@ vi.mock("../api/firstTimers", async (importOriginal) => {
 });
 
 const mockedAssign = vi.mocked(assignFirstTimer);
+const mockedAssignAreaLeader = vi.mocked(assignCellGroupAreaLeader);
+const mockedAssignLeader = vi.mocked(assignCellGroupLeader);
 const mockedCreateMember = vi.mocked(createCellMember);
 const mockedTransfer = vi.mocked(transferCellMembers);
 const mockedUpdateStatus = vi.mocked(updateCellMemberStatus);
@@ -87,6 +96,8 @@ function queryClient() {
 describe("Cell integration query hooks", () => {
   beforeEach(() => {
     mockedAssign.mockReset();
+    mockedAssignAreaLeader.mockReset();
+    mockedAssignLeader.mockReset();
     mockedCreateMember.mockReset();
     mockedTransfer.mockReset();
     mockedUpdateStatus.mockReset();
@@ -106,6 +117,101 @@ describe("Cell integration query hooks", () => {
     });
 
     expect(client.getQueryData(cellGroupKeys.roster(7))).toEqual([member]);
+  });
+
+  it("synchronizes leadership across directory, detail, and nested roster caches", async () => {
+    const client = queryClient();
+    const originalGroup = {
+      id: 7,
+      name: "Grace Cell",
+      leader: {
+        id: 10,
+        username: "old-leader",
+        first_name: "Old",
+        last_name: "Leader",
+      },
+      area_leader: {
+        id: 20,
+        username: "area",
+        first_name: "Area",
+        last_name: "Leader",
+      },
+      meeting_day: "saturday",
+      meeting_time: "17:00",
+      location: "1 Oikos Way",
+      capacity: null,
+    } satisfies CellGroup;
+    const replacementLeader = {
+      ...originalGroup,
+      leader: {
+        id: 11,
+        username: "new-leader",
+        first_name: "New",
+        last_name: "Leader",
+      },
+    };
+    const replacementArea = {
+      ...replacementLeader,
+      area_leader: {
+        id: 21,
+        username: "new-area",
+        first_name: "New",
+        last_name: "Area",
+      },
+    };
+    const rosterMember = {
+      ...member,
+      current_membership: {
+        id: 30,
+        cell_group: originalGroup,
+        started_at: "2026-07-20T10:00:00Z",
+        retention_started_at: "2026-07-20T10:00:00Z",
+      },
+    };
+    client.setQueryData(cellGroupKeys.list(), [originalGroup]);
+    client.setQueryData(cellGroupKeys.detail(7), originalGroup);
+    client.setQueryData(cellGroupKeys.roster(7), [rosterMember]);
+    mockedAssignLeader.mockResolvedValue(replacementLeader);
+    mockedAssignAreaLeader.mockResolvedValue(replacementArea);
+    const leader = renderHook(() => useAssignCellGroupLeader(), {
+      wrapper: wrapper(client),
+    });
+    const area = renderHook(() => useAssignCellGroupAreaLeader(), {
+      wrapper: wrapper(client),
+    });
+
+    await act(async () => {
+      await leader.result.current.mutateAsync({
+        cellGroupId: 7,
+        leaderId: 11,
+      });
+    });
+
+    expect(
+      client.getQueryData<CellGroup[]>(cellGroupKeys.list())?.[0].leader.id,
+    ).toBe(11);
+    expect(
+      client.getQueryData<CellGroup>(cellGroupKeys.detail(7))?.leader.id,
+    ).toBe(11);
+    expect(
+      client.getQueryData<CellMember[]>(cellGroupKeys.roster(7))?.[0]
+        .current_membership?.cell_group.leader.id,
+    ).toBe(11);
+
+    await act(async () => {
+      await area.result.current.mutateAsync({
+        cellGroupId: 7,
+        areaLeaderId: 21,
+      });
+    });
+
+    expect(
+      client.getQueryData<CellGroup[]>(cellGroupKeys.list())?.[0].area_leader
+        ?.id,
+    ).toBe(21);
+    expect(
+      client.getQueryData<CellGroup>(cellGroupKeys.detail(7))?.area_leader?.id,
+    ).toBe(21);
   });
 
   it("replaces member status across cached rosters", async () => {

@@ -1,6 +1,8 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
 import {
+  assignCellGroupAreaLeader,
+  assignCellGroupLeader,
   assignFirstTimer,
   createCellGroup,
   createCellMember,
@@ -72,6 +74,59 @@ export function useCreateCellGroup() {
         ),
       );
     },
+  });
+}
+
+function synchronizeCellGroup(
+  queryClient: ReturnType<typeof useQueryClient>,
+  updated: CellGroup,
+) {
+  queryClient.setQueryData<CellGroup[]>(cellGroupKeys.list(), (current) =>
+    current?.map((group) => (group.id === updated.id ? updated : group)),
+  );
+  queryClient.setQueryData(cellGroupKeys.detail(updated.id), updated);
+  queryClient.setQueriesData<CellMember[]>(
+    { queryKey: cellGroupKeys.rosters() },
+    (current) =>
+      current?.map((member) =>
+        member.current_membership?.cell_group.id === updated.id
+          ? {
+              ...member,
+              current_membership: {
+                ...member.current_membership,
+                cell_group: updated,
+              },
+            }
+          : member,
+      ),
+  );
+}
+
+interface AssignLeaderInput {
+  cellGroupId: number;
+  leaderId: number;
+}
+
+export function useAssignCellGroupLeader() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ cellGroupId, leaderId }: AssignLeaderInput) =>
+      assignCellGroupLeader(cellGroupId, leaderId),
+    onSuccess: (updated) => synchronizeCellGroup(queryClient, updated),
+  });
+}
+
+interface AssignAreaLeaderInput {
+  cellGroupId: number;
+  areaLeaderId: number;
+}
+
+export function useAssignCellGroupAreaLeader() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ cellGroupId, areaLeaderId }: AssignAreaLeaderInput) =>
+      assignCellGroupAreaLeader(cellGroupId, areaLeaderId),
+    onSuccess: (updated) => synchronizeCellGroup(queryClient, updated),
   });
 }
 
