@@ -158,13 +158,14 @@ Companion checklist for [Oikos_MVP_Build_Plan.md](./Oikos_MVP_Build_Plan.md). Th
 
 ### Frontend
 
-- [ ] **Frontend 2.1 — Public usher intake form**
-  - [ ] Implement the public `/first-timer-intake` route.
-  - [ ] Make the form mobile-first and usable without an Oikos account.
-  - [ ] Validate required name and phone fields.
-  - [ ] Show a generic success confirmation and clear the form.
-  - [ ] Allow shared phone numbers without exposing whether a match exists.
-  - [ ] Confirm successful submissions appear immediately to authorized pipeline users.
+- [x] **Frontend 2.1 — Public usher intake form**
+  - [x] Implement the public `/first-timer-intake` route.
+  - [x] Make the form mobile-first and usable without an Oikos account.
+  - [x] Validate required name and phone fields.
+  - [x] Show a generic success confirmation and clear the form.
+  - [x] Allow shared phone numbers without exposing whether a match exists.
+  - [x] Confirm successful submissions appear immediately to authorized pipeline users.
+  - [x] Cover API payloads, accessibility, validation, loading, field/network errors, success privacy, and repeat intake with frontend tests.
 
 - [ ] **Frontend 2.2 — Follow-up pipeline board**
   - [ ] Render all six pipeline stages in a Kanban-style board.

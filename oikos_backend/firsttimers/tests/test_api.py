@@ -149,6 +149,20 @@ class PublicFirstTimerCreateAPITests(APITestCase):
         self.assertEqual(FirstTimer.objects.count(), 2)
         self.assertNotEqual(first.data["reference"], second.data["reference"])
 
+    def test_public_submission_is_immediately_visible_to_pipeline_management(self):
+        create_response = self.client.post(self.url, self.payload, format="json")
+        self.client.force_authenticate(self.users[UserRole.MEMBERSHIP_LEAD])
+
+        list_response = self.client.get(self.url)
+
+        self.assertEqual(create_response.status_code, status.HTTP_201_CREATED)
+        self.assertEqual(list_response.status_code, status.HTTP_200_OK)
+        self.assertEqual(list_response.data["count"], 1)
+        self.assertEqual(
+            list_response.data["results"][0]["reference"],
+            create_response.data["reference"],
+        )
+
     def test_create_endpoint_does_not_support_delete(self):
         self.client.force_authenticate(self.users[UserRole.ADMIN])
 

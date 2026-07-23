@@ -8,10 +8,10 @@ import { DashboardPage } from "./pages/DashboardPage";
 import { AcceptInvitePage } from "./pages/AcceptInvitePage";
 import { FeaturePlaceholderPage } from "./pages/FeaturePlaceholderPage";
 import { ForbiddenPage } from "./pages/ForbiddenPage";
+import { FirstTimerIntakePage } from "./pages/FirstTimerIntakePage";
 import { HealthPage } from "./pages/HealthPage";
 import { InvitationManagementPage } from "./pages/InvitationManagementPage";
 import { LoginPage } from "./pages/LoginPage";
-import { PublicPlaceholderPage } from "./pages/PublicPlaceholderPage";
 
 export default function App() {
   return (
@@ -21,13 +21,7 @@ export default function App() {
       </Route>
       <Route
         path="/first-timer-intake"
-        element={
-          <PublicPlaceholderPage
-            eyebrow="Public intake"
-            title="First-timer registration"
-            description="The usher intake form will be added in Phase 2. This route is public and ready for integration."
-          />
-        }
+        element={<FirstTimerIntakePage />}
       />
       <Route
         path="/accept-invite"

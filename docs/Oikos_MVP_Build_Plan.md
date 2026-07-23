@@ -274,6 +274,7 @@ This is the core value proposition of Oikos — build it carefully.
 - Public page at `/first-timer-intake`, accessible without authentication, for ushers to register a new first-timer
 - Mobile-first form suitable for use on a phone immediately after a service
 - Client-side validation (required: name, phone)
+- Optional email, address, how-heard, inviter, and service-date fields; service date is prefilled with the current local date while remaining backend-defaultable
 - Success state clears the form and shows a generic confirmation without displaying stored first-timer data
 - Authenticated Membership Leads/Coordinators/Admins may use the same form; their session is attached automatically when present
 
