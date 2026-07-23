@@ -5,6 +5,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import App from "./App";
 import type { UserCapability, UserRole } from "./api/auth";
+import { useFirstTimers } from "./hooks/useFirstTimers";
 import { useHealth } from "./hooks/useHealth";
 
 const mockedUseAuth = vi.hoisted(() => vi.fn());
@@ -16,8 +17,16 @@ vi.mock("./auth/AuthContext", () => ({
 vi.mock("./hooks/useHealth", () => ({
   useHealth: vi.fn(),
 }));
+vi.mock("./hooks/useFirstTimers", async (importOriginal) => {
+  const original = await importOriginal<typeof import("./hooks/useFirstTimers")>();
+  return {
+    ...original,
+    useFirstTimers: vi.fn(),
+  };
+});
 
 const mockedUseHealth = vi.mocked(useHealth);
+const mockedUseFirstTimers = vi.mocked(useFirstTimers);
 
 function healthResult(
   overrides: Record<string, unknown> = {},
@@ -67,6 +76,26 @@ function authenticateAs(role: UserRole, capabilities?: UserCapability[]) {
 describe("application routes", () => {
   beforeEach(() => {
     mockedUseHealth.mockReturnValue(healthResult());
+    mockedUseFirstTimers.mockReturnValue({
+      data: {
+        pages: [
+          {
+            count: 0,
+            next: null,
+            previous: null,
+            results: [],
+          },
+        ],
+        pageParams: [1],
+      },
+      isPending: false,
+      isError: false,
+      isSuccess: true,
+      hasNextPage: false,
+      isFetchingNextPage: false,
+      fetchNextPage: vi.fn(),
+      refetch: vi.fn(),
+    } as unknown as ReturnType<typeof useFirstTimers>);
     authenticateAs("admin");
   });
 
@@ -149,7 +178,6 @@ describe("application routes", () => {
   it.each([
     ["cell_leader", "/user-invitations"],
     ["membership_lead", "/cell-groups"],
-    ["area_leader", "/follow-up"],
     ["coordinator", "/debug/health"],
   ] satisfies Array<[UserRole, string]>)
     ("shows a stable 403 when a %s opens %s", (role, path) => {
@@ -169,10 +197,20 @@ describe("application routes", () => {
     expect(screen.getByRole("heading", { name: "User invitations" })).toBeInTheDocument();
   });
 
-  it("allows a dual-responsibility Area Leader to open leader work", () => {
-    authenticateAs("area_leader", ["cell_leadership"]);
+  it("allows every Area Leader to open their scoped follow-up board", () => {
+    authenticateAs("area_leader");
     renderRoute("/follow-up");
 
-    expect(screen.getByRole("heading", { name: "Follow-up" })).toBeInTheDocument();
+    expect(
+      screen.getByRole("heading", { name: "Follow-up pipeline" }),
+    ).toBeInTheDocument();
+  });
+
+  it("redirects the old first-timers route to the canonical follow-up board", () => {
+    renderRoute("/first-timers");
+
+    expect(
+      screen.getByRole("heading", { name: "Follow-up pipeline" }),
+    ).toBeInTheDocument();
   });
 });

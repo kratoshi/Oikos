@@ -135,40 +135,48 @@ Companion checklist for [Oikos_MVP_Build_Plan.md](./Oikos_MVP_Build_Plan.md). Th
 
 ### Backend
 
-- [ ] **Backend 2.1 — First Timer and Follow-Up models**
-  - [ ] Implement `FirstTimer`, `FollowUpRecord`, and `FollowUpNote`.
-  - [ ] Support anonymous and authenticated intake sources.
-  - [ ] Auto-create a `New` follow-up record through the service layer.
-  - [ ] Implement canonical stages, including `Visited/Called` and `Inactive/Lost`.
-  - [ ] Track stage age independently with `stage_changed_at`.
+- [x] **Backend 2.1 — First Timer and Follow-Up models**
+  - [x] Implement `FirstTimer`, `FollowUpRecord`, and `FollowUpNote`.
+  - [x] Add a non-sensitive UUID submission reference and allow shared phone numbers.
+  - [x] Support anonymous and authenticated intake sources.
+  - [x] Auto-create a `New` follow-up record through the transactional service layer.
+  - [x] Implement canonical stages, including `Visited/Called` and `Inactive/Lost`.
+  - [x] Track stage age independently with `stage_changed_at`.
+  - [x] Cover models, constraints, service atomicity, transitions, and notes with tests.
 
-- [ ] **Backend 2.2 — First Timer and Follow-Up API**
-  - [ ] Implement unauthenticated, create-only `POST /api/firsttimers/`.
-  - [ ] Reject client-supplied workflow, ownership, and internal source fields.
-  - [ ] Return only a generic confirmation and non-sensitive reference publicly.
-  - [ ] Implement protected list, detail, filtering, stage update, reassignment, and notes APIs.
-  - [ ] Enforce read-only follow-up access across every cell a user leads, including eligible Area Leaders acting as Cell Leader.
-  - [ ] Implement the 7-day overdue rule using `stage_changed_at`.
-  - [ ] Verify anonymous callers cannot read or modify stored records.
+- [x] **Backend 2.2 — First Timer and Follow-Up API**
+  - [x] Implement unauthenticated, create-only `POST /api/firsttimers/`.
+  - [x] Reject client-supplied workflow, ownership, and internal source fields.
+  - [x] Return only a generic confirmation and non-sensitive UUID reference publicly.
+  - [x] Default an omitted service date to the current local date.
+  - [x] Implement protected paginated list, UUID detail, filtering, stage update, and notes APIs.
+  - [x] Reject direct `Assigned`/`Integrated` transitions until their required Cell Group/member relationship exists.
+  - [x] Return no first-timer data to Cell/Area Leaders before Phase 3 provides a real assignment scope.
+  - [x] Implement the exact 7-full-day overdue boundary using `stage_changed_at`.
+  - [x] Verify anonymous callers cannot read or modify stored records.
+  - [x] Cover public safety, role permissions, filters, transitions, pagination, and append-only notes with API tests.
 
 ### Frontend
 
-- [ ] **Frontend 2.1 — Public usher intake form**
-  - [ ] Implement the public `/first-timer-intake` route.
-  - [ ] Make the form mobile-first and usable without an Oikos account.
-  - [ ] Validate required name and phone fields.
-  - [ ] Show a generic success confirmation and clear the form.
-  - [ ] Allow shared phone numbers without exposing whether a match exists.
-  - [ ] Confirm successful submissions appear immediately to authorized pipeline users.
+- [x] **Frontend 2.1 — Public usher intake form**
+  - [x] Implement the public `/first-timer-intake` route.
+  - [x] Make the form mobile-first and usable without an Oikos account.
+  - [x] Validate required name and phone fields.
+  - [x] Show a generic success confirmation and clear the form.
+  - [x] Allow shared phone numbers without exposing whether a match exists.
+  - [x] Confirm successful submissions appear immediately to authorized pipeline users.
+  - [x] Cover API payloads, accessibility, validation, loading, field/network errors, success privacy, and repeat intake with frontend tests.
 
-- [ ] **Frontend 2.2 — Follow-up pipeline board**
-  - [ ] Render all six pipeline stages in a Kanban-style board.
-  - [ ] Show owner, phone, and accurate days-in-stage on each card.
-  - [ ] Implement persistent stage transitions for authorized users.
-  - [ ] Implement the detail panel and append-only notes timeline.
-  - [ ] Give Cell Leaders a read-only board across all cells they lead; give Area Leaders the same view only for supervised cells they personally lead.
+- [x] **Frontend 2.2 — Follow-up pipeline board**
+  - [x] Consolidate the management journey on canonical `/follow-up` navigation.
+  - [x] Render all six pipeline stages in a responsive Kanban-style board.
+  - [x] Show phone, service date, overdue state, and accurate days-in-stage on each card; add Cell Group display when Phase 3 exposes it.
+  - [x] Implement persistent stage transitions for authorized users and reserve Assigned/Integrated for relationship flows.
+  - [x] Implement the accessible detail panel and append-only notes timeline.
+  - [x] Keep Cell/Area Leader stage movement read-only and prepare their scoped note UI for Phase 3 assignment data.
+  - [x] Cover API contracts, role access, filters, paging, mobile stages, detail, transitions, notes, and UI states with tests.
 
-- [ ] **Phase 2 gate — Public intake → New pipeline record → stage transition → note works end to end.**
+- [x] **Phase 2 gate — Public intake → New pipeline record → board visibility → stage transition → note → detail reload works end to end.**
 
 ---
 
@@ -188,7 +196,13 @@ Companion checklist for [Oikos_MVP_Build_Plan.md](./Oikos_MVP_Build_Plan.md). Th
   - [ ] Implement and test `IsAreaLeaderForCell`, `IsLeaderForCell`, and `IsLeaderForAssignedFirstTimer` against the real relationships.
   - [ ] Implement cell-group create/list and role-scoped roster APIs.
   - [ ] Implement direct existing-member creation in every cell the requesting user personally leads.
+  - [ ] Restrict first-timer Cell Group assignment/reassignment to Membership Leads, Coordinators, and Admins.
   - [ ] Implement atomic first-timer assignment and stage transition.
+  - [ ] Persist deduplicated email-outbox entries for the target cell's current Cell Leader and Area Leader as part of assignment.
+  - [ ] Dispatch assignment emails immediately after commit through Resend; keep failed deliveries retryable without rolling back the assignment.
+  - [ ] Verify unrelated leaders receive no email and reassignment notifies the newly selected cell's leaders.
+  - [ ] Allow the assigned Cell Leader and supervising Area Leader to view and append notes for linked first-timers while keeping stage transitions read-only.
+  - [ ] Revoke previous leaders' first-timer/note access immediately on Cell Group reassignment.
   - [ ] Implement member inactivation and reactivation without history loss.
   - [ ] Verify multi-cell Cell Leader access and Area Leader dual-leadership boundaries server-side.
 

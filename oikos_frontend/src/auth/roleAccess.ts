@@ -32,8 +32,13 @@ export const routeAccess = {
   dashboard: { roles: allRoles },
   firstTimers: { roles: ["admin", "coordinator", "membership_lead"] },
   followUp: {
-    roles: ["admin", "coordinator", "membership_lead", "cell_leader"],
-    allowAreaLeaderWithCellLeadership: true,
+    roles: [
+      "admin",
+      "coordinator",
+      "membership_lead",
+      "area_leader",
+      "cell_leader",
+    ],
   },
   cellGroups: { roles: ["admin", "coordinator", "area_leader", "cell_leader"] },
   attendance: {
@@ -51,12 +56,6 @@ export const navigationItems: NavigationItem[] = [
     to: "/dashboard",
     section: "Workspace",
     access: routeAccess.dashboard,
-  },
-  {
-    label: "First-timers",
-    to: "/first-timers",
-    section: "Workspace",
-    access: routeAccess.firstTimers,
   },
   {
     label: "Follow-up",

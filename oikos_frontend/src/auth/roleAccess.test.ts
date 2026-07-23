@@ -25,7 +25,6 @@ describe("role navigation", () => {
       "admin",
       [
         "Dashboard",
-        "First-timers",
         "Follow-up",
         "Cell groups",
         "Attendance",
@@ -38,7 +37,6 @@ describe("role navigation", () => {
       "coordinator",
       [
         "Dashboard",
-        "First-timers",
         "Follow-up",
         "Cell groups",
         "Attendance",
@@ -46,8 +44,8 @@ describe("role navigation", () => {
         "User invitations",
       ],
     ],
-    ["membership_lead", ["Dashboard", "First-timers", "Follow-up", "Reports"]],
-    ["area_leader", ["Dashboard", "Cell groups", "Reports"]],
+    ["membership_lead", ["Dashboard", "Follow-up", "Reports"]],
+    ["area_leader", ["Dashboard", "Follow-up", "Cell groups", "Reports"]],
     ["cell_leader", ["Dashboard", "Follow-up", "Cell groups", "Attendance"]],
   ] satisfies Array<[UserRole, string[]]>)
     ("shows only the %s navigation", (role, expectedLabels) => {
