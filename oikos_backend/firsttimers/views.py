@@ -1,4 +1,4 @@
-from django.db.models import Q
+from django.db.models import Prefetch, Q
 from django.shortcuts import get_object_or_404
 from rest_framework import status
 from rest_framework.permissions import IsAuthenticated
@@ -6,6 +6,7 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from followup.utils import OVERDUE_STAGES, overdue_cutoff
+from cellgroups.models import CellMembership
 
 from .access import first_timers_visible_to
 from .models import FirstTimer
@@ -21,10 +22,21 @@ from .services import create_first_timer
 
 
 def first_timer_queryset():
+    current_memberships = CellMembership.objects.filter(
+        ended_at__isnull=True
+    ).select_related("cell_group__leader", "cell_group__area_leader")
     return FirstTimer.objects.select_related(
         "created_by",
         "follow_up",
-    ).prefetch_related("follow_up__notes__authored_by")
+        "cell_member",
+    ).prefetch_related(
+        "follow_up__notes__authored_by",
+        Prefetch(
+            "cell_member__memberships",
+            queryset=current_memberships,
+            to_attr="current_memberships_cache",
+        ),
+    )
 
 
 class FirstTimerListCreateView(APIView):
@@ -63,6 +75,11 @@ class FirstTimerListCreateView(APIView):
         data = filters.validated_data
         if stage := data.get("stage"):
             queryset = queryset.filter(follow_up__stage=stage)
+        if cell_group_id := data.get("cell_group_id"):
+            queryset = queryset.filter(
+                cell_member__memberships__cell_group_id=cell_group_id,
+                cell_member__memberships__ended_at__isnull=True,
+            )
         if date_from := data.get("service_date_from"):
             queryset = queryset.filter(service_date__gte=date_from)
         if date_to := data.get("service_date_to"):

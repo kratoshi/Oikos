@@ -18,10 +18,12 @@ import {
 const adminRoles: InvitationRole[] = [
   "coordinator",
   "membership_lead",
+  "call_centre_member",
   "area_leader",
   "cell_leader",
 ];
 const coordinatorRoles: InvitationRole[] = ["area_leader", "cell_leader"];
+const membershipLeadRoles: InvitationRole[] = ["call_centre_member"];
 const filters: Array<"all" | InvitationStatus> = [
   "pending",
   "accepted",
@@ -133,7 +135,12 @@ function InvitationRow({
 
 export function InvitationManagementPage() {
   const { user } = useAuth();
-  const allowedRoles = user?.role === "admin" ? adminRoles : coordinatorRoles;
+  const allowedRoles =
+    user?.role === "admin"
+      ? adminRoles
+      : user?.role === "membership_lead"
+        ? membershipLeadRoles
+        : coordinatorRoles;
   const [email, setEmail] = useState("");
   const [role, setRole] = useState<InvitationRole>(allowedRoles[0]);
   const [filter, setFilter] = useState<"all" | InvitationStatus>("pending");
@@ -227,14 +234,14 @@ export function InvitationManagementPage() {
         </p>
         <h1 className="mt-3 font-serif text-4xl font-bold">User invitations</h1>
         <p className="mt-3 max-w-2xl leading-7 text-stone-600">
-          Invite leaders by email. Their role and email remain fixed while they complete
-          their Oikos profile.
+          Invite team members by email. Their role and email remain fixed while they
+          complete their Oikos profile.
         </p>
       </section>
 
       <section className="grid gap-6 xl:grid-cols-[22rem_minmax(0,1fr)]">
         <div className="h-fit rounded-[2rem] border border-stone-200 bg-white p-6 shadow-sm">
-          <h2 className="font-serif text-2xl font-bold">Invite a leader</h2>
+          <h2 className="font-serif text-2xl font-bold">Invite a team member</h2>
           <form className="mt-6 space-y-5" onSubmit={handleInvite}>
             <div>
               <label htmlFor="invite-email" className="text-sm font-semibold text-stone-700">
@@ -248,7 +255,7 @@ export function InvitationManagementPage() {
                 onChange={(event) => setEmail(event.target.value)}
                 aria-describedby={fieldErrors.email ? "invite-email-error" : undefined}
                 className="mt-2 w-full rounded-2xl border border-stone-300 px-4 py-3 outline-none focus:border-emerald-700 focus:ring-4 focus:ring-emerald-100"
-                placeholder="leader@example.org"
+                placeholder="team.member@example.org"
               />
               {fieldErrors.email && (
                 <p

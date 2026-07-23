@@ -1,6 +1,6 @@
 from rest_framework.permissions import BasePermission
 
-from firsttimers.access import can_manage_first_timers
+from firsttimers.access import can_access_assigned_first_timer
 
 
 class CanWriteFollowUpNote(BasePermission):
@@ -16,4 +16,7 @@ class CanWriteFollowUpNote(BasePermission):
         return bool(user and user.is_authenticated and user.is_active)
 
     def has_object_permission(self, request, view, follow_up):
-        return can_manage_first_timers(request.user)
+        return can_access_assigned_first_timer(
+            request.user,
+            follow_up.first_timer,
+        )

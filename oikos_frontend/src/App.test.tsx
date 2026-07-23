@@ -4,7 +4,15 @@ import { MemoryRouter } from "react-router-dom";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import App from "./App";
-import type { UserCapability, UserRole } from "./api/auth";
+import type { UserRole } from "./api/auth";
+import {
+  useCellGroup,
+  useCellGroups,
+  useCellMembers,
+  useLeadershipOptions,
+  useTransferCellMembers,
+  useUpdateCellMemberStatus,
+} from "./hooks/useCellGroups";
 import { useFirstTimers } from "./hooks/useFirstTimers";
 import { useHealth } from "./hooks/useHealth";
 
@@ -24,9 +32,26 @@ vi.mock("./hooks/useFirstTimers", async (importOriginal) => {
     useFirstTimers: vi.fn(),
   };
 });
+vi.mock("./hooks/useCellGroups", () => ({
+  useCellGroups: vi.fn(),
+  useCellGroup: vi.fn(),
+  useCellMembers: vi.fn(),
+  useLeadershipOptions: vi.fn(),
+  useCreateCellGroup: vi.fn(),
+  useCreateCellMember: vi.fn(),
+  useAssignFirstTimer: vi.fn(),
+  useUpdateCellMemberStatus: vi.fn(),
+  useTransferCellMembers: vi.fn(),
+}));
 
 const mockedUseHealth = vi.mocked(useHealth);
 const mockedUseFirstTimers = vi.mocked(useFirstTimers);
+const mockedUseCellGroups = vi.mocked(useCellGroups);
+const mockedUseCellGroup = vi.mocked(useCellGroup);
+const mockedUseCellMembers = vi.mocked(useCellMembers);
+const mockedUseLeadershipOptions = vi.mocked(useLeadershipOptions);
+const mockedUseStatusMutation = vi.mocked(useUpdateCellMemberStatus);
+const mockedUseTransferMutation = vi.mocked(useTransferCellMembers);
 
 function healthResult(
   overrides: Record<string, unknown> = {},
@@ -55,7 +80,7 @@ function renderRoute(path: string) {
   );
 }
 
-function authenticateAs(role: UserRole, capabilities?: UserCapability[]) {
+function authenticateAs(role: UserRole) {
   mockedUseAuth.mockReturnValue({
     user: {
       id: 1,
@@ -64,7 +89,6 @@ function authenticateAs(role: UserRole, capabilities?: UserCapability[]) {
       first_name: "",
       last_name: "",
       role,
-      capabilities,
     },
     status: "authenticated",
     isAuthenticated: true,
@@ -96,6 +120,60 @@ describe("application routes", () => {
       fetchNextPage: vi.fn(),
       refetch: vi.fn(),
     } as unknown as ReturnType<typeof useFirstTimers>);
+    mockedUseCellGroups.mockReturnValue({
+      data: [],
+      error: null,
+      isPending: false,
+      isError: false,
+      isSuccess: true,
+      refetch: vi.fn(),
+    } as unknown as ReturnType<typeof useCellGroups>);
+    mockedUseLeadershipOptions.mockReturnValue({
+      data: [],
+      error: null,
+      isPending: false,
+      isError: false,
+      isSuccess: true,
+      refetch: vi.fn(),
+    } as unknown as ReturnType<typeof useLeadershipOptions>);
+    mockedUseCellGroup.mockReturnValue({
+      data: {
+        id: 7,
+        name: "Grace Cell",
+        leader: {
+          id: 1,
+          username: "cell_leader",
+          first_name: "",
+          last_name: "",
+        },
+        area_leader: null,
+        meeting_day: "saturday",
+        meeting_time: "17:00:00",
+        location: "1 Oikos Way",
+        capacity: 20,
+      },
+      isPending: false,
+      isError: false,
+      isSuccess: true,
+      error: null,
+      refetch: vi.fn(),
+    } as unknown as ReturnType<typeof useCellGroup>);
+    mockedUseCellMembers.mockReturnValue({
+      data: [],
+      isPending: false,
+      isError: false,
+      isSuccess: true,
+      error: null,
+      refetch: vi.fn(),
+    } as unknown as ReturnType<typeof useCellMembers>);
+    mockedUseStatusMutation.mockReturnValue({
+      mutate: vi.fn(),
+      isPending: false,
+    } as unknown as ReturnType<typeof useUpdateCellMemberStatus>);
+    mockedUseTransferMutation.mockReturnValue({
+      mutate: vi.fn(),
+      isPending: false,
+    } as unknown as ReturnType<typeof useTransferCellMembers>);
     authenticateAs("admin");
   });
 
@@ -177,7 +255,7 @@ describe("application routes", () => {
 
   it.each([
     ["cell_leader", "/user-invitations"],
-    ["membership_lead", "/cell-groups"],
+    ["call_centre_member", "/attendance"],
     ["coordinator", "/debug/health"],
   ] satisfies Array<[UserRole, string]>)
     ("shows a stable 403 when a %s opens %s", (role, path) => {
@@ -203,6 +281,48 @@ describe("application routes", () => {
 
     expect(
       screen.getByRole("heading", { name: "Follow-up pipeline" }),
+    ).toBeInTheDocument();
+  });
+
+  it("allows every Area Leader to open attendance for supervised cells", () => {
+    authenticateAs("area_leader");
+    renderRoute("/attendance");
+
+    expect(
+      screen.getByRole("heading", { name: "Attendance" }),
+    ).toBeInTheDocument();
+  });
+
+  it.each(["membership_lead", "call_centre_member"] satisfies UserRole[])(
+    "allows a %s to open the Cell Group assignment directory",
+    (role) => {
+      authenticateAs(role);
+      renderRoute("/cell-groups");
+
+      expect(
+        screen.getByRole("heading", { name: "Cell groups" }),
+      ).toBeInTheDocument();
+      expect(screen.getByText(/This is an assignment directory/)).toBeInTheDocument();
+    },
+  );
+
+  it("allows Cell Leaders to open a scoped roster", () => {
+    authenticateAs("cell_leader");
+    renderRoute("/cell-groups/7");
+
+    expect(
+      screen.getByRole("heading", { name: "Grace Cell" }),
+    ).toBeInTheDocument();
+  });
+
+  it("blocks assignment-directory roles from direct roster routes", () => {
+    authenticateAs("membership_lead");
+    renderRoute("/cell-groups/7");
+
+    expect(
+      screen.getByRole("heading", {
+        name: "You don’t have access to this page",
+      }),
     ).toBeInTheDocument();
   });
 

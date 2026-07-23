@@ -4,6 +4,7 @@ export const ROLE_LABELS: Record<UserRole, string> = {
   admin: "Admin",
   coordinator: "Coordinator",
   membership_lead: "Membership Lead",
+  call_centre_member: "Call Centre Member",
   area_leader: "Area Leader",
   cell_leader: "Cell Leader",
 };
@@ -12,13 +13,13 @@ const allRoles: UserRole[] = [
   "admin",
   "coordinator",
   "membership_lead",
+  "call_centre_member",
   "area_leader",
   "cell_leader",
 ];
 
 export interface RouteAccess {
   roles: UserRole[];
-  allowAreaLeaderWithCellLeadership?: boolean;
 }
 
 export interface NavigationItem {
@@ -30,23 +31,28 @@ export interface NavigationItem {
 
 export const routeAccess = {
   dashboard: { roles: allRoles },
-  firstTimers: { roles: ["admin", "coordinator", "membership_lead"] },
+  firstTimers: {
+    roles: ["admin", "coordinator", "membership_lead", "call_centre_member"],
+  },
   followUp: {
     roles: [
       "admin",
       "coordinator",
       "membership_lead",
+      "call_centre_member",
       "area_leader",
       "cell_leader",
     ],
   },
-  cellGroups: { roles: ["admin", "coordinator", "area_leader", "cell_leader"] },
+  cellGroups: { roles: allRoles },
+  cellRosters: {
+    roles: ["admin", "coordinator", "area_leader", "cell_leader"],
+  },
   attendance: {
-    roles: ["admin", "coordinator", "cell_leader"],
-    allowAreaLeaderWithCellLeadership: true,
+    roles: ["admin", "coordinator", "area_leader", "cell_leader"],
   },
   reports: { roles: ["admin", "coordinator", "membership_lead", "area_leader"] },
-  userInvitations: { roles: ["admin", "coordinator"] },
+  userInvitations: { roles: ["admin", "coordinator", "membership_lead"] },
   systemHealth: { roles: ["admin"] },
 } satisfies Record<string, RouteAccess>;
 
@@ -95,19 +101,8 @@ export const navigationItems: NavigationItem[] = [
   },
 ];
 
-export function hasCellLeadership(user: CurrentUser) {
-  return (
-    user.role === "cell_leader" || user.capabilities?.includes("cell_leadership") === true
-  );
-}
-
 export function canAccess(user: CurrentUser, access: RouteAccess) {
-  if (access.roles.includes(user.role)) return true;
-  return Boolean(
-    access.allowAreaLeaderWithCellLeadership &&
-      user.role === "area_leader" &&
-      hasCellLeadership(user),
-  );
+  return access.roles.includes(user.role);
 }
 
 export function navigationFor(user: CurrentUser) {

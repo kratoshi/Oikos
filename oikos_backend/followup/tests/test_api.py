@@ -47,26 +47,22 @@ class FollowUpUpdateAPITests(APITestCase):
         )
 
     def test_management_roles_can_update_ordinary_stage(self):
-        stages = (
-            FollowUpStage.CONTACTED,
-            FollowUpStage.VISITED_CALLED,
-            FollowUpStage.INACTIVE,
-        )
         roles = (
             UserRole.ADMIN,
             UserRole.COORDINATOR,
             UserRole.MEMBERSHIP_LEAD,
+            UserRole.CALL_CENTRE_MEMBER,
         )
-        for role, stage in zip(roles, stages, strict=True):
-            with self.subTest(role=role, stage=stage):
+        for role in roles:
+            with self.subTest(role=role):
                 self.client.force_authenticate(self.users[role])
                 response = self.client.patch(
                     self.url,
-                    {"stage": stage},
+                    {"stage": FollowUpStage.CONTACTED},
                     format="json",
                 )
                 self.assertEqual(response.status_code, status.HTTP_200_OK)
-                self.assertEqual(response.data["stage"], stage)
+                self.assertEqual(response.data["stage"], FollowUpStage.CONTACTED)
 
     def test_anonymous_and_leader_roles_cannot_update_stage(self):
         response = self.client.patch(
@@ -87,7 +83,7 @@ class FollowUpUpdateAPITests(APITestCase):
                 self.assertEqual(response.status_code, status.HTTP_403_FORBIDDEN)
 
     def test_assigned_and_integrated_require_relationship_flows(self):
-        self.client.force_authenticate(self.users[UserRole.MEMBERSHIP_LEAD])
+        self.client.force_authenticate(self.users[UserRole.CALL_CENTRE_MEMBER])
 
         for stage in (FollowUpStage.ASSIGNED, FollowUpStage.INTEGRATED):
             with self.subTest(stage=stage):
@@ -186,6 +182,7 @@ class FollowUpNoteCreateAPITests(APITestCase):
             UserRole.ADMIN,
             UserRole.COORDINATOR,
             UserRole.MEMBERSHIP_LEAD,
+            UserRole.CALL_CENTRE_MEMBER,
         ):
             with self.subTest(role=role):
                 self.client.force_authenticate(self.users[role])
@@ -201,7 +198,7 @@ class FollowUpNoteCreateAPITests(APITestCase):
                     self.users[role].pk,
                 )
 
-        self.assertEqual(FollowUpNote.objects.count(), 3)
+        self.assertEqual(FollowUpNote.objects.count(), 4)
 
     def test_note_body_is_trimmed_and_existing_notes_are_preserved(self):
         self.client.force_authenticate(self.users[UserRole.MEMBERSHIP_LEAD])

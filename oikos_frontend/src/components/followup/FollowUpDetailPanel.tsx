@@ -1,10 +1,13 @@
 import { useEffect, useState, type FormEvent } from "react";
 
 import { apiErrorMessage, apiFieldErrors } from "../../api/errors";
+import type { AssignmentResult, CellGroup } from "../../api/cellGroups";
 import type { FirstTimerDetail, FollowUpStage } from "../../api/firstTimers";
+import { useAssignFirstTimer } from "../../hooks/useCellGroups";
 import {
   useAddFollowUpNote,
   useFirstTimer,
+  useIntegrateFirstTimer,
   useUpdateFollowUpStage,
 } from "../../hooks/useFirstTimers";
 import { FOLLOW_UP_STAGES, RELATIONSHIP_STAGES } from "./stages";
@@ -13,6 +16,9 @@ interface FollowUpDetailPanelProps {
   reference: string;
   canTransition: boolean;
   canWriteNotes: boolean;
+  canAssign: boolean;
+  canIntegrate: boolean;
+  cellGroups: CellGroup[];
   onClose: () => void;
 }
 
@@ -40,13 +46,24 @@ export function FollowUpDetailPanel({
   reference,
   canTransition,
   canWriteNotes,
+  canAssign,
+  canIntegrate,
+  cellGroups,
   onClose,
 }: FollowUpDetailPanelProps) {
   const detailQuery = useFirstTimer(reference);
   const stageMutation = useUpdateFollowUpStage();
   const noteMutation = useAddFollowUpNote();
+  const assignmentMutation = useAssignFirstTimer();
+  const integrationMutation = useIntegrateFirstTimer();
   const [noteBody, setNoteBody] = useState("");
   const [noteError, setNoteError] = useState<string | null>(null);
+  const [targetCellId, setTargetCellId] = useState("");
+  const [confirmingAssignment, setConfirmingAssignment] = useState(false);
+  const [confirmingIntegration, setConfirmingIntegration] = useState(false);
+  const [assignmentResult, setAssignmentResult] =
+    useState<AssignmentResult | null>(null);
+  const [relationshipError, setRelationshipError] = useState<string | null>(null);
 
   useEffect(() => {
     function closeOnEscape(event: KeyboardEvent) {
@@ -55,6 +72,14 @@ export function FollowUpDetailPanel({
     document.addEventListener("keydown", closeOnEscape);
     return () => document.removeEventListener("keydown", closeOnEscape);
   }, [onClose]);
+
+  useEffect(() => {
+    setTargetCellId(
+      detailQuery.data?.cell_group
+        ? String(detailQuery.data.cell_group.id)
+        : "",
+    );
+  }, [detailQuery.data?.cell_group]);
 
   function changeStage(detail: FirstTimerDetail, stage: FollowUpStage) {
     if (stage === detail.follow_up.stage) return;
@@ -90,6 +115,48 @@ export function FollowUpDetailPanel({
         },
       },
     );
+  }
+
+  function confirmAssignment(detail: FirstTimerDetail) {
+    const cellGroupId = Number(targetCellId);
+    setRelationshipError(null);
+    setAssignmentResult(null);
+    assignmentMutation.mutate(
+      {
+        cellGroupId,
+        firstTimerReference: detail.reference,
+      },
+      {
+        onSuccess: (result) => {
+          setAssignmentResult(result);
+          setConfirmingAssignment(false);
+        },
+        onError: (error) =>
+          setRelationshipError(
+            apiErrorMessage(
+              error,
+              "The first-timer could not be assigned to this Cell Group.",
+            ),
+          ),
+      },
+    );
+  }
+
+  function confirmIntegration(detail: FirstTimerDetail) {
+    setRelationshipError(null);
+    integrationMutation.mutate(detail.reference, {
+      onSuccess: () => {
+        setConfirmingIntegration(false);
+        setAssignmentResult(null);
+      },
+      onError: (error) =>
+        setRelationshipError(
+          apiErrorMessage(
+            error,
+            "This first-timer could not be marked Integrated.",
+          ),
+        ),
+    });
   }
 
   return (
@@ -224,6 +291,171 @@ export function FollowUpDetailPanel({
               ) : (
                 <p className="mt-6 rounded-2xl bg-white/10 px-4 py-3 text-sm text-emerald-50">
                   Pipeline stage changes are managed by the Membership Team.
+                </p>
+              )}
+            </section>
+
+            <section className="rounded-3xl border border-stone-200 bg-white p-6">
+              <p className="text-sm font-bold uppercase tracking-[0.16em] text-emerald-700">
+                Cell integration
+              </p>
+              <h3 className="mt-2 font-serif text-2xl font-bold">
+                Community assignment
+              </h3>
+              <p className="mt-3 text-stone-600">
+                Current Cell Group:{" "}
+                <strong className="text-stone-900">
+                  {detailQuery.data.cell_group?.name ?? "Not assigned"}
+                </strong>
+              </p>
+
+              {canAssign &&
+                detailQuery.data.follow_up.stage !== "integrated" && (
+                  <div className="mt-5 rounded-2xl bg-stone-100 p-4">
+                    <label
+                      htmlFor="assignment-cell-group"
+                      className="text-sm font-semibold"
+                    >
+                      {detailQuery.data.cell_group
+                        ? "Reassign to Cell Group"
+                        : "Assign to Cell Group"}
+                    </label>
+                    <select
+                      id="assignment-cell-group"
+                      value={targetCellId}
+                      onChange={(event) => {
+                        setTargetCellId(event.target.value);
+                        setConfirmingAssignment(false);
+                        setRelationshipError(null);
+                        setAssignmentResult(null);
+                      }}
+                      className="mt-2 w-full rounded-2xl border border-stone-300 bg-white px-4 py-3"
+                    >
+                      <option value="">Select a Cell Group</option>
+                      {cellGroups.map((cellGroup) => (
+                        <option key={cellGroup.id} value={cellGroup.id}>
+                          {cellGroup.name}
+                        </option>
+                      ))}
+                    </select>
+                    {!confirmingAssignment ? (
+                      <button
+                        type="button"
+                        disabled={
+                          !targetCellId ||
+                          Number(targetCellId) ===
+                            detailQuery.data.cell_group?.id
+                        }
+                        onClick={() => setConfirmingAssignment(true)}
+                        className="mt-3 rounded-full bg-emerald-700 px-5 py-2.5 text-sm font-bold text-white disabled:opacity-50"
+                      >
+                        {detailQuery.data.cell_group
+                          ? "Review reassignment"
+                          : "Review assignment"}
+                      </button>
+                    ) : (
+                      <div className="mt-4 rounded-2xl border border-amber-200 bg-amber-50 p-4">
+                        <p className="text-sm leading-6 text-amber-950">
+                          Confirm assignment to{" "}
+                          <strong>
+                            {
+                              cellGroups.find(
+                                (cellGroup) =>
+                                  cellGroup.id === Number(targetCellId),
+                              )?.name
+                            }
+                          </strong>
+                          . Reassignment restarts the four-meeting retention
+                          sequence.
+                        </p>
+                        <div className="mt-3 flex gap-2">
+                          <button
+                            type="button"
+                            onClick={() => setConfirmingAssignment(false)}
+                            disabled={assignmentMutation.isPending}
+                            className="rounded-full border border-stone-300 bg-white px-4 py-2 text-sm font-semibold"
+                          >
+                            Cancel
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              confirmAssignment(detailQuery.data)
+                            }
+                            disabled={assignmentMutation.isPending}
+                            className="rounded-full bg-amber-600 px-4 py-2 text-sm font-bold text-white disabled:opacity-60"
+                          >
+                            {assignmentMutation.isPending
+                              ? "Assigning…"
+                              : "Confirm assignment"}
+                          </button>
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                )}
+
+              {canIntegrate &&
+                detailQuery.data.cell_group &&
+                detailQuery.data.follow_up.stage !== "integrated" && (
+                  <div className="mt-4 border-t border-stone-200 pt-4">
+                    {!confirmingIntegration ? (
+                      <button
+                        type="button"
+                        onClick={() => setConfirmingIntegration(true)}
+                        className="rounded-full border border-emerald-700 px-5 py-2.5 text-sm font-bold text-emerald-800"
+                      >
+                        Mark Integrated
+                      </button>
+                    ) : (
+                      <div className="rounded-2xl bg-emerald-50 p-4">
+                        <p className="text-sm text-emerald-950">
+                          Confirm that {detailQuery.data.name} is now Integrated.
+                        </p>
+                        <div className="mt-3 flex gap-2">
+                          <button
+                            type="button"
+                            onClick={() => setConfirmingIntegration(false)}
+                            disabled={integrationMutation.isPending}
+                            className="rounded-full border border-stone-300 bg-white px-4 py-2 text-sm font-semibold"
+                          >
+                            Cancel
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              confirmIntegration(detailQuery.data)
+                            }
+                            disabled={integrationMutation.isPending}
+                            className="rounded-full bg-emerald-700 px-4 py-2 text-sm font-bold text-white disabled:opacity-60"
+                          >
+                            {integrationMutation.isPending
+                              ? "Integrating…"
+                              : "Confirm Integration"}
+                          </button>
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                )}
+
+              {assignmentResult && (
+                <div className="mt-4 space-y-2">
+                  <p role="status" className="rounded-2xl bg-emerald-50 px-4 py-3 text-sm text-emerald-900">
+                    {assignmentResult.reassigned
+                      ? "Reassignment completed. The retention sequence restarted."
+                      : "Assignment completed successfully."}
+                  </p>
+                  {assignmentResult.capacity_warning && (
+                    <p role="status" className="rounded-2xl bg-amber-50 px-4 py-3 text-sm text-amber-900">
+                      {assignmentResult.capacity_warning}
+                    </p>
+                  )}
+                </div>
+              )}
+              {relationshipError && (
+                <p role="alert" className="mt-4 rounded-2xl bg-red-50 px-4 py-3 text-sm text-red-800">
+                  {relationshipError}
                 </p>
               )}
             </section>

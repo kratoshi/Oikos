@@ -62,6 +62,7 @@ class PublicFirstTimerCreateAPITests(APITestCase):
             UserRole.ADMIN,
             UserRole.COORDINATOR,
             UserRole.MEMBERSHIP_LEAD,
+            UserRole.CALL_CENTRE_MEMBER,
         )
         for index, role in enumerate(allowed_roles):
             with self.subTest(role=role):
@@ -197,6 +198,7 @@ class FirstTimerReadAPITests(APITestCase):
             UserRole.ADMIN,
             UserRole.COORDINATOR,
             UserRole.MEMBERSHIP_LEAD,
+            UserRole.CALL_CENTRE_MEMBER,
         ):
             with self.subTest(role=role):
                 self.client.force_authenticate(self.users[role])

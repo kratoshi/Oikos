@@ -22,11 +22,11 @@ from .invitation_services import (
     revoke_invitation,
 )
 from .models import InvitationStatus
-from .permissions import IsCoordinatorOrAdmin
+from .permissions import CanManageInvitations
 
 
 class InvitationListCreateView(APIView):
-    permission_classes = [IsCoordinatorOrAdmin]
+    permission_classes = [CanManageInvitations]
 
     def get(self, request):
         expire_stale_invitations()
@@ -67,7 +67,7 @@ class InvitationListCreateView(APIView):
 
 
 class InvitationActionView(APIView):
-    permission_classes = [IsCoordinatorOrAdmin]
+    permission_classes = [CanManageInvitations]
     action = None
 
     def post(self, request, invitation_id):

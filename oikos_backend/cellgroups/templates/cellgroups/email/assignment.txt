@@ -1,0 +1,5 @@
+Hello {{ recipient.first_name|default:recipient.username }},
+
+{{ first_timer.name }} has been assigned to {{ cell_group.name }} in Oikos.
+
+Please open the Oikos follow-up board to review the person's details and continue their welcome journey.

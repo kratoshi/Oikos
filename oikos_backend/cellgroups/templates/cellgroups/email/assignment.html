@@ -1,0 +1,14 @@
+<!doctype html>
+<html lang="en">
+  <body>
+    <p>Hello {{ recipient.first_name|default:recipient.username }},</p>
+    <p>
+      <strong>{{ first_timer.name }}</strong> has been assigned to
+      <strong>{{ cell_group.name }}</strong> in Oikos.
+    </p>
+    <p>
+      Please open the Oikos follow-up board to review the person's details and
+      continue their welcome journey.
+    </p>
+  </body>
+</html>

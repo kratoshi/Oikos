@@ -1,0 +1,269 @@
+from django.contrib.auth import get_user_model
+from rest_framework import serializers
+
+from accounts.roles import UserRole
+from core.serializers import StrictFieldsSerializer
+from followup.models import FollowUpStage
+
+from .models import (
+    CellGroup,
+    CellMember,
+    CellMembership,
+    CellMemberSource,
+    CellMemberStatus,
+    MeetingDay,
+)
+
+
+class CellLeaderSummarySerializer(serializers.Serializer):
+    id = serializers.IntegerField(read_only=True)
+    username = serializers.CharField(read_only=True)
+    first_name = serializers.CharField(read_only=True)
+    last_name = serializers.CharField(read_only=True)
+
+
+class BasicCellGroupSerializer(serializers.ModelSerializer):
+    leader = CellLeaderSummarySerializer(read_only=True)
+    area_leader = CellLeaderSummarySerializer(read_only=True)
+
+    class Meta:
+        model = CellGroup
+        fields = (
+            "id",
+            "name",
+            "leader",
+            "area_leader",
+            "meeting_day",
+            "meeting_time",
+            "location",
+            "capacity",
+        )
+        read_only_fields = fields
+
+
+class CellGroupSerializer(BasicCellGroupSerializer):
+    current_member_count = serializers.IntegerField(read_only=True)
+
+    class Meta(BasicCellGroupSerializer.Meta):
+        fields = BasicCellGroupSerializer.Meta.fields + (
+            "current_member_count",
+            "created_at",
+            "updated_at",
+        )
+
+
+class CreateCellGroupSerializer(StrictFieldsSerializer):
+    name = serializers.CharField(max_length=255, trim_whitespace=True)
+    leader_id = serializers.PrimaryKeyRelatedField(
+        source="leader",
+        queryset=get_user_model().objects.filter(
+            role__in=(UserRole.CELL_LEADER, UserRole.AREA_LEADER),
+            is_active=True,
+        ),
+    )
+    area_leader_id = serializers.PrimaryKeyRelatedField(
+        source="area_leader",
+        queryset=get_user_model().objects.filter(
+            role=UserRole.AREA_LEADER,
+            is_active=True,
+        ),
+        required=False,
+        allow_null=True,
+    )
+    meeting_day = serializers.ChoiceField(choices=MeetingDay.choices)
+    meeting_time = serializers.TimeField()
+    location = serializers.CharField(trim_whitespace=True)
+    capacity = serializers.IntegerField(
+        min_value=1,
+        required=False,
+        allow_null=True,
+    )
+
+    def validate(self, attrs):
+        user = self.context["request"].user
+        leader = attrs["leader"]
+        area_leader = attrs.get("area_leader")
+
+        if user.role == UserRole.AREA_LEADER:
+            if area_leader is not None and area_leader.pk != user.pk:
+                raise serializers.ValidationError(
+                    {
+                        "area_leader_id": (
+                            "Area Leaders may create cells only under their own "
+                            "supervision."
+                        )
+                    }
+                )
+            attrs["area_leader"] = user
+            area_leader = user
+
+        if (
+            leader.role == UserRole.AREA_LEADER
+            and (area_leader is None or leader.pk != area_leader.pk)
+        ):
+            raise serializers.ValidationError(
+                {
+                    "leader_id": (
+                        "An Area Leader may lead only a cell they supervise."
+                    )
+                }
+            )
+        return attrs
+
+
+class LeadershipOptionSerializer(CellLeaderSummarySerializer):
+    role = serializers.CharField(read_only=True)
+
+
+class AssignCellLeaderSerializer(StrictFieldsSerializer):
+    leader_id = serializers.PrimaryKeyRelatedField(
+        source="leader",
+        queryset=get_user_model().objects.filter(
+            role__in=(UserRole.CELL_LEADER, UserRole.AREA_LEADER),
+            is_active=True,
+        ),
+    )
+
+    def validate(self, attrs):
+        leader = attrs["leader"]
+        cell_group = self.context["cell_group"]
+        if (
+            leader.role == UserRole.AREA_LEADER
+            and leader.pk != cell_group.area_leader_id
+        ):
+            raise serializers.ValidationError(
+                {
+                    "leader_id": (
+                        "An Area Leader may lead only a cell they supervise."
+                    )
+                }
+            )
+        return attrs
+
+
+class AssignAreaLeaderSerializer(StrictFieldsSerializer):
+    area_leader_id = serializers.PrimaryKeyRelatedField(
+        source="area_leader",
+        queryset=get_user_model().objects.filter(
+            role=UserRole.AREA_LEADER,
+            is_active=True,
+        ),
+    )
+
+
+class CellMembershipSummarySerializer(serializers.ModelSerializer):
+    cell_group = BasicCellGroupSerializer(read_only=True)
+    retention_started_at = serializers.DateTimeField(
+        source="started_at",
+        read_only=True,
+    )
+
+    class Meta:
+        model = CellMembership
+        fields = (
+            "id",
+            "cell_group",
+            "started_at",
+            "retention_started_at",
+        )
+        read_only_fields = fields
+
+
+class CellMemberSerializer(serializers.ModelSerializer):
+    first_timer_reference = serializers.UUIDField(
+        source="first_timer.reference",
+        read_only=True,
+        allow_null=True,
+    )
+    current_membership = serializers.SerializerMethodField()
+    show_first_timer_badge = serializers.SerializerMethodField()
+
+    class Meta:
+        model = CellMember
+        fields = (
+            "id",
+            "name",
+            "phone",
+            "source",
+            "show_first_timer_badge",
+            "first_timer_reference",
+            "joined_date",
+            "status",
+            "status_updated_at",
+            "current_membership",
+        )
+        read_only_fields = fields
+
+    def get_current_membership(self, member):
+        membership = member.current_membership
+        if membership is None:
+            return None
+        return CellMembershipSummarySerializer(membership).data
+
+    def get_show_first_timer_badge(self, member):
+        return bool(
+            member.source == CellMemberSource.FIRST_TIMER
+            and member.first_timer is not None
+            and member.first_timer.follow_up.stage != FollowUpStage.INTEGRATED
+        )
+
+
+class CreateExistingCellMemberSerializer(StrictFieldsSerializer):
+    name = serializers.CharField(max_length=255, trim_whitespace=True)
+    phone = serializers.CharField(
+        max_length=32,
+        trim_whitespace=True,
+        required=False,
+        allow_blank=True,
+        default="",
+    )
+    joined_date = serializers.DateField(required=False)
+
+
+class AssignFirstTimerSerializer(StrictFieldsSerializer):
+    first_timer_reference = serializers.UUIDField()
+
+
+class UpdateCellMemberStatusSerializer(StrictFieldsSerializer):
+    status = serializers.ChoiceField(
+        choices=(
+            (CellMemberStatus.ACTIVE, CellMemberStatus.ACTIVE.label),
+            (CellMemberStatus.INACTIVE, CellMemberStatus.INACTIVE.label),
+        )
+    )
+
+
+class BulkTransferMembersSerializer(StrictFieldsSerializer):
+    member_ids = serializers.ListField(
+        child=serializers.IntegerField(min_value=1),
+        allow_empty=False,
+    )
+
+    def validate_member_ids(self, value):
+        if len(value) != len(set(value)):
+            raise serializers.ValidationError("Member IDs must be unique.")
+        return value
+
+
+class AssignmentResultSerializer(serializers.Serializer):
+    member = CellMemberSerializer(read_only=True)
+    assigned = serializers.BooleanField(read_only=True)
+    reassigned = serializers.BooleanField(read_only=True)
+    retention_restarted = serializers.BooleanField(read_only=True)
+    capacity_warning = serializers.CharField(
+        read_only=True,
+        allow_null=True,
+    )
+
+
+class TransferResultSerializer(serializers.Serializer):
+    members = CellMemberSerializer(many=True, read_only=True)
+    transferred_count = serializers.IntegerField(read_only=True)
+    retention_restarted_references = serializers.ListField(
+        child=serializers.UUIDField(),
+        read_only=True,
+    )
+    capacity_warning = serializers.CharField(
+        read_only=True,
+        allow_null=True,
+    )

@@ -1,5 +1,6 @@
 import { useMemo, useState, type FormEvent } from "react";
 
+import { useCellGroups } from "../hooks/useCellGroups";
 import type {
   FirstTimerListFilters,
   FirstTimerSummary,
@@ -16,12 +17,14 @@ interface FilterForm {
   serviceDateFrom: string;
   serviceDateTo: string;
   overdue: OverdueFilter;
+  cellGroupId: string;
 }
 
 const emptyFilters: FilterForm = {
   serviceDateFrom: "",
   serviceDateTo: "",
   overdue: "all",
+  cellGroupId: "",
 };
 
 const dateFormatter = new Intl.DateTimeFormat("en-NG", {
@@ -36,6 +39,7 @@ export function FollowUpPage() {
     useState<FollowUpStage>("new");
   const [selectedReference, setSelectedReference] = useState<string | null>(null);
   const pipelineQuery = useFirstTimers(appliedFilters);
+  const cellGroupsQuery = useCellGroups();
 
   const firstTimers = useMemo(
     () => pipelineQuery.data?.pages.flatMap((page) => page.results) ?? [],
@@ -45,7 +49,8 @@ export function FollowUpPage() {
   const isManagementRole =
     user?.role === "admin" ||
     user?.role === "coordinator" ||
-    user?.role === "membership_lead";
+    user?.role === "membership_lead" ||
+    user?.role === "call_centre_member";
   const isLeaderRole =
     user?.role === "cell_leader" || user?.role === "area_leader";
   const hasFilters = Object.keys(appliedFilters).length > 0;
@@ -59,6 +64,9 @@ export function FollowUpPage() {
         filterForm.overdue === "all"
           ? undefined
           : filterForm.overdue === "overdue",
+      cellGroupId: filterForm.cellGroupId
+        ? Number(filterForm.cellGroupId)
+        : undefined,
     });
   }
 
@@ -95,7 +103,7 @@ export function FollowUpPage() {
 
         <form
           onSubmit={applyFilters}
-          className="mt-7 grid gap-4 rounded-3xl border border-stone-200 bg-white p-5 shadow-sm md:grid-cols-[1fr_1fr_1fr_auto] md:items-end"
+          className="mt-7 grid gap-4 rounded-3xl border border-stone-200 bg-white p-5 shadow-sm md:grid-cols-2 md:items-end xl:grid-cols-[1fr_1fr_1fr_1fr_auto]"
         >
           <div>
             <label htmlFor="pipeline-date-from" className="text-sm font-semibold">
@@ -130,6 +138,32 @@ export function FollowUpPage() {
               }
               className="mt-2 w-full rounded-2xl border border-stone-300 px-4 py-3 outline-none focus:border-emerald-700 focus:ring-4 focus:ring-emerald-100"
             />
+          </div>
+          <div>
+            <label htmlFor="pipeline-cell-group" className="text-sm font-semibold">
+              Cell Group
+            </label>
+            <select
+              id="pipeline-cell-group"
+              value={filterForm.cellGroupId}
+              disabled={cellGroupsQuery.isPending}
+              onChange={(event) =>
+                setFilterForm((current) => ({
+                  ...current,
+                  cellGroupId: event.target.value,
+                }))
+              }
+              className="mt-2 w-full rounded-2xl border border-stone-300 bg-white px-4 py-3 outline-none focus:border-emerald-700 focus:ring-4 focus:ring-emerald-100 disabled:bg-stone-100"
+            >
+              <option value="">
+                {cellGroupsQuery.isPending ? "Loading Cell Groups…" : "All Cell Groups"}
+              </option>
+              {(cellGroupsQuery.data ?? []).map((cellGroup) => (
+                <option key={cellGroup.id} value={cellGroup.id}>
+                  {cellGroup.name}
+                </option>
+              ))}
+            </select>
           </div>
           <div>
             <label htmlFor="pipeline-overdue" className="text-sm font-semibold">
@@ -298,6 +332,13 @@ export function FollowUpPage() {
           reference={selectedReference}
           canTransition={isManagementRole}
           canWriteNotes={Boolean(isManagementRole || isLeaderRole)}
+          canAssign={Boolean(isManagementRole)}
+          canIntegrate={Boolean(
+            user?.role === "admin" ||
+              user?.role === "coordinator" ||
+              user?.role === "membership_lead",
+          )}
+          cellGroups={cellGroupsQuery.data ?? []}
           onClose={() => setSelectedReference(null)}
         />
       )}
@@ -376,6 +417,9 @@ function StageColumn({
               <div className="mt-4 flex items-end justify-between gap-3 border-t border-stone-100 pt-3">
                 <div className="text-xs text-stone-500">
                   <p>{dateFormatter.format(new Date(firstTimer.service_date))}</p>
+                  <p className="mt-1 text-stone-600">
+                    {firstTimer.cell_group?.name ?? "Not assigned"}
+                  </p>
                   <p className="mt-1 font-semibold text-stone-700">
                     {firstTimer.follow_up.days_in_stage}{" "}
                     {firstTimer.follow_up.days_in_stage === 1 ? "day" : "days"} here

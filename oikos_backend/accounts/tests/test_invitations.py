@@ -50,6 +50,12 @@ class UserInvitationAPITests(APITestCase):
             password=cls.password,
             role=UserRole.MEMBERSHIP_LEAD,
         )
+        cls.call_centre_member = cls.User.objects.create_user(
+            username="call-centre-member",
+            email="call-centre-member@example.org",
+            password=cls.password,
+            role=UserRole.CALL_CENTRE_MEMBER,
+        )
         cls.area_leader = cls.User.objects.create_user(
             username="area-leader",
             email="area-leader@example.org",
@@ -68,6 +74,7 @@ class UserInvitationAPITests(APITestCase):
         allowed_roles = (
             UserRole.COORDINATOR,
             UserRole.MEMBERSHIP_LEAD,
+            UserRole.CALL_CENTRE_MEMBER,
             UserRole.AREA_LEADER,
             UserRole.CELL_LEADER,
         )
@@ -101,7 +108,12 @@ class UserInvitationAPITests(APITestCase):
                 self.assertEqual(response.status_code, status.HTTP_201_CREATED)
 
         for index, role in enumerate(
-            (UserRole.ADMIN, UserRole.COORDINATOR, UserRole.MEMBERSHIP_LEAD)
+            (
+                UserRole.ADMIN,
+                UserRole.COORDINATOR,
+                UserRole.MEMBERSHIP_LEAD,
+                UserRole.CALL_CENTRE_MEMBER,
+            )
         ):
             with self.subTest(role=role):
                 response = self.client.post(
@@ -111,8 +123,43 @@ class UserInvitationAPITests(APITestCase):
                 )
                 self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
 
+    def test_membership_lead_can_invite_only_call_centre_members(self):
+        self.client.force_authenticate(self.membership_lead)
+
+        allowed = self.client.post(
+            reverse("invitations:list-create"),
+            {
+                "email": "call-centre@example.org",
+                "role": UserRole.CALL_CENTRE_MEMBER,
+            },
+            format="json",
+        )
+
+        self.assertEqual(allowed.status_code, status.HTTP_201_CREATED)
+        for index, role in enumerate(
+            (
+                UserRole.ADMIN,
+                UserRole.COORDINATOR,
+                UserRole.MEMBERSHIP_LEAD,
+                UserRole.AREA_LEADER,
+                UserRole.CELL_LEADER,
+            )
+        ):
+            with self.subTest(role=role):
+                response = self.client.post(
+                    reverse("invitations:list-create"),
+                    {"email": f"membership-forbidden-{index}@example.org", "role": role},
+                    format="json",
+                )
+                self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+
     def test_other_roles_and_anonymous_users_cannot_manage_invitations(self):
-        for user in (self.membership_lead, self.area_leader, self.cell_leader, None):
+        for user in (
+            self.call_centre_member,
+            self.area_leader,
+            self.cell_leader,
+            None,
+        ):
             self.client.force_authenticate(user)
             with self.subTest(user=user):
                 response = self.client.get(reverse("invitations:list-create"))
@@ -187,6 +234,9 @@ class UserInvitationAPITests(APITestCase):
         invitations = [
             self._make_invitation("admin-scope@example.org", UserRole.COORDINATOR),
             self._make_invitation("membership-scope@example.org", UserRole.MEMBERSHIP_LEAD),
+            self._make_invitation(
+                "call-centre-scope@example.org", UserRole.CALL_CENTRE_MEMBER
+            ),
             self._make_invitation("area-scope@example.org", UserRole.AREA_LEADER),
             self._make_invitation("cell-scope@example.org", UserRole.CELL_LEADER),
         ]
@@ -220,6 +270,54 @@ class UserInvitationAPITests(APITestCase):
 
         self.assertEqual(response.status_code, status.HTTP_200_OK)
         self.assertEqual({item["id"] for item in response.data}, visible)
+
+    def test_membership_lead_lists_all_call_centre_invites_regardless_of_inviter(self):
+        visible = {
+            self._make_invitation(
+                "call-centre-by-admin@example.org",
+                UserRole.CALL_CENTRE_MEMBER,
+                self.admin,
+            ).pk,
+            self._make_invitation(
+                "call-centre-by-membership@example.org",
+                UserRole.CALL_CENTRE_MEMBER,
+                self.membership_lead,
+            ).pk,
+        }
+        self._make_invitation(
+            "area-hidden@example.org", UserRole.AREA_LEADER, self.admin
+        )
+        self.client.force_authenticate(self.membership_lead)
+
+        response = self.client.get(reverse("invitations:list-create"))
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertEqual({item["id"] for item in response.data}, visible)
+
+    def test_membership_lead_can_resend_and_revoke_call_centre_invites(self):
+        resend_invite = self._make_invitation(
+            "call-centre-resend@example.org",
+            UserRole.CALL_CENTRE_MEMBER,
+            self.admin,
+            token="call-centre-resend-token",
+        )
+        revoke_invite = self._make_invitation(
+            "call-centre-revoke@example.org",
+            UserRole.CALL_CENTRE_MEMBER,
+            self.membership_lead,
+        )
+        self.client.force_authenticate(self.membership_lead)
+
+        resend_response = self.client.post(
+            reverse("invitations:resend", args=[resend_invite.pk]), format="json"
+        )
+        revoke_response = self.client.post(
+            reverse("invitations:revoke", args=[revoke_invite.pk]), format="json"
+        )
+
+        self.assertEqual(resend_response.status_code, status.HTTP_200_OK)
+        self.assertEqual(revoke_response.status_code, status.HTTP_200_OK)
+        self.assertEqual(revoke_response.data["status"], InvitationStatus.REVOKED)
 
     def test_coordinator_can_resend_and_revoke_leader_invites_from_other_users(self):
         resend_token = "resend-original-token"
@@ -413,10 +511,12 @@ class UserInvitationAPITests(APITestCase):
         combinations = (
             (self.admin, UserRole.COORDINATOR),
             (self.admin, UserRole.MEMBERSHIP_LEAD),
+            (self.admin, UserRole.CALL_CENTRE_MEMBER),
             (self.admin, UserRole.AREA_LEADER),
             (self.admin, UserRole.CELL_LEADER),
             (self.coordinator, UserRole.AREA_LEADER),
             (self.coordinator, UserRole.CELL_LEADER),
+            (self.membership_lead, UserRole.CALL_CENTRE_MEMBER),
         )
         self.client.force_authenticate(None)
 

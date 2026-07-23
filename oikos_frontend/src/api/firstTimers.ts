@@ -1,4 +1,5 @@
 import { apiClient } from "./client";
+import type { CellGroup } from "./cellGroups";
 
 export type FollowUpStage =
   | "new"
@@ -53,6 +54,7 @@ export interface FirstTimerSummary {
   phone: string;
   email: string;
   service_date: string;
+  cell_group?: CellGroup | null;
   follow_up: FollowUpSummary;
 }
 
@@ -81,6 +83,7 @@ export interface FirstTimerListFilters {
   serviceDateFrom?: string;
   serviceDateTo?: string;
   overdue?: boolean;
+  cellGroupId?: number;
 }
 
 export async function createFirstTimer(input: CreateFirstTimerInput) {
@@ -102,6 +105,7 @@ export async function listFirstTimers(
       service_date_from: filters.serviceDateFrom || undefined,
       service_date_to: filters.serviceDateTo || undefined,
       overdue: filters.overdue,
+      cell_group_id: filters.cellGroupId,
     },
   });
   return response.data;
@@ -129,6 +133,13 @@ export async function addFollowUpNote(followUpId: number, body: string) {
   const response = await apiClient.post<FollowUpNote>(
     `/followup/${followUpId}/notes/`,
     { body },
+  );
+  return response.data;
+}
+
+export async function integrateFirstTimer(reference: string) {
+  const response = await apiClient.post<FirstTimerDetail>(
+    `/firsttimers/${reference}/integrate/`,
   );
   return response.data;
 }
