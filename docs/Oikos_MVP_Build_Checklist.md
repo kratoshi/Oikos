@@ -239,12 +239,14 @@ Companion checklist for [Oikos_MVP_Build_Plan.md](./Oikos_MVP_Build_Plan.md). Th
 
 ### Frontend
 
-- [ ] **Frontend 3.1 — Cell group directory**
-  - [ ] Display group name, leader, schedule, and member count.
-  - [ ] Implement cell-group creation for Admins and Coordinators.
-  - [ ] Implement Area Leader cell creation under their own supervision with a required Cell Leader picker.
-  - [ ] Give Membership Leads and Call Centre Members a basic read-only assignment directory without roster/admin data.
-  - [ ] Show Cell Leaders every cell they lead and Area Leaders all supervised cells, with leader actions marked separately.
+- [x] **Frontend 3.1 — Cell group directory**
+  - [x] Display group name, Cell/Area Leaders, schedule, location, capacity, and role-appropriate member count.
+  - [x] Implement cell-group creation for Admins and Coordinators.
+  - [x] Implement Area Leader cell creation under their own supervision with a required Cell Leader picker.
+  - [x] Give Membership Leads and Call Centre Members a basic read-only assignment directory without roster/admin data.
+  - [x] Show Cell Leaders every cell they lead and Area Leaders all supervised cells, with personal leadership and area oversight marked separately.
+  - [x] Add loading, empty, retryable error, validation-error, and immediate post-creation states.
+  - [x] Cover API contracts, query-cache updates, six-role access/presentation, candidate filtering, creation payloads, validation, and UI states with automated tests.
 
 - [ ] **Frontend 3.2 — Member addition, first-timer assignment, and roster**
   - [ ] Implement direct existing-member addition.

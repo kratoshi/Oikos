@@ -5,6 +5,10 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import App from "./App";
 import type { UserRole } from "./api/auth";
+import {
+  useCellGroups,
+  useLeadershipOptions,
+} from "./hooks/useCellGroups";
 import { useFirstTimers } from "./hooks/useFirstTimers";
 import { useHealth } from "./hooks/useHealth";
 
@@ -24,9 +28,16 @@ vi.mock("./hooks/useFirstTimers", async (importOriginal) => {
     useFirstTimers: vi.fn(),
   };
 });
+vi.mock("./hooks/useCellGroups", () => ({
+  useCellGroups: vi.fn(),
+  useLeadershipOptions: vi.fn(),
+  useCreateCellGroup: vi.fn(),
+}));
 
 const mockedUseHealth = vi.mocked(useHealth);
 const mockedUseFirstTimers = vi.mocked(useFirstTimers);
+const mockedUseCellGroups = vi.mocked(useCellGroups);
+const mockedUseLeadershipOptions = vi.mocked(useLeadershipOptions);
 
 function healthResult(
   overrides: Record<string, unknown> = {},
@@ -95,6 +106,22 @@ describe("application routes", () => {
       fetchNextPage: vi.fn(),
       refetch: vi.fn(),
     } as unknown as ReturnType<typeof useFirstTimers>);
+    mockedUseCellGroups.mockReturnValue({
+      data: [],
+      error: null,
+      isPending: false,
+      isError: false,
+      isSuccess: true,
+      refetch: vi.fn(),
+    } as unknown as ReturnType<typeof useCellGroups>);
+    mockedUseLeadershipOptions.mockReturnValue({
+      data: [],
+      error: null,
+      isPending: false,
+      isError: false,
+      isSuccess: true,
+      refetch: vi.fn(),
+    } as unknown as ReturnType<typeof useLeadershipOptions>);
     authenticateAs("admin");
   });
 
@@ -176,7 +203,7 @@ describe("application routes", () => {
 
   it.each([
     ["cell_leader", "/user-invitations"],
-    ["membership_lead", "/cell-groups"],
+    ["call_centre_member", "/attendance"],
     ["coordinator", "/debug/health"],
   ] satisfies Array<[UserRole, string]>)
     ("shows a stable 403 when a %s opens %s", (role, path) => {
@@ -213,6 +240,19 @@ describe("application routes", () => {
       screen.getByRole("heading", { name: "Attendance" }),
     ).toBeInTheDocument();
   });
+
+  it.each(["membership_lead", "call_centre_member"] satisfies UserRole[])(
+    "allows a %s to open the Cell Group assignment directory",
+    (role) => {
+      authenticateAs(role);
+      renderRoute("/cell-groups");
+
+      expect(
+        screen.getByRole("heading", { name: "Cell groups" }),
+      ).toBeInTheDocument();
+      expect(screen.getByText(/This is an assignment directory/)).toBeInTheDocument();
+    },
+  );
 
   it("redirects the old first-timers route to the canonical follow-up board", () => {
     renderRoute("/first-timers");

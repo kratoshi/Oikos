@@ -45,9 +45,9 @@ describe("role navigation", () => {
     ],
     [
       "membership_lead",
-      ["Dashboard", "Follow-up", "Reports", "User invitations"],
+      ["Dashboard", "Follow-up", "Cell groups", "Reports", "User invitations"],
     ],
-    ["call_centre_member", ["Dashboard", "Follow-up"]],
+    ["call_centre_member", ["Dashboard", "Follow-up", "Cell groups"]],
     [
       "area_leader",
       ["Dashboard", "Follow-up", "Cell groups", "Attendance", "Reports"],

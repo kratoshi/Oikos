@@ -92,7 +92,12 @@ describe("AppFrame", () => {
     expect(
       within(navigation).getByRole("link", { name: "User invitations" }),
     ).toBeVisible();
-    expect(within(navigation).queryByRole("link", { name: "Cell groups" })).toBeNull();
+    expect(
+      within(navigation).getByRole("link", { name: "Cell groups" }),
+    ).toBeVisible();
+    expect(
+      within(navigation).queryByRole("link", { name: "Attendance" }),
+    ).toBeNull();
   });
 
   it("opens and closes the mobile navigation drawer", async () => {
