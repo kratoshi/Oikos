@@ -134,23 +134,25 @@ SIMPLE_JWT = {
 FRONTEND_URL = env("FRONTEND_URL", default="http://localhost:3000").rstrip("/")
 INVITATION_EXPIRY_DAYS = env("INVITATION_EXPIRY_DAYS")
 
-RESEND_API_KEY = env("RESEND_API_KEY", default="")
-EMAIL_BACKEND = env(
-    "EMAIL_BACKEND",
-    default=(
-        "django.core.mail.backends.smtp.EmailBackend"
-        if RESEND_API_KEY
-        else "django.core.mail.backends.console.EmailBackend"
-    ),
+EMAIL_HOST_PASSWORD = env("EMAIL_HOST_PASSWORD", default="")
+configured_email_backend = env("EMAIL_BACKEND", default="")
+EMAIL_BACKEND = configured_email_backend or (
+    "django.core.mail.backends.smtp.EmailBackend"
+    if EMAIL_HOST_PASSWORD
+    else "django.core.mail.backends.console.EmailBackend"
 )
-EMAIL_HOST = env("EMAIL_HOST", default="smtp.resend.com")
-EMAIL_PORT = env("EMAIL_PORT")
-EMAIL_HOST_USER = env("EMAIL_HOST_USER", default="resend")
-EMAIL_HOST_PASSWORD = RESEND_API_KEY
-EMAIL_USE_TLS = env("EMAIL_USE_TLS")
+EMAIL_HOST = env("EMAIL_HOST", default="smtp.gmail.com")
+EMAIL_PORT = env.int("EMAIL_PORT", default=587)
+EMAIL_HOST_USER = env("EMAIL_HOST_USER", default="")
+EMAIL_USE_TLS = env.bool("EMAIL_USE_TLS", default=True)
 EMAIL_TIMEOUT = 10
 DEFAULT_FROM_EMAIL = env(
-    "DEFAULT_FROM_EMAIL", default="Oikos <onboarding@resend.dev>"
+    "DEFAULT_FROM_EMAIL",
+    default=(
+        f"Oikos <{EMAIL_HOST_USER}>"
+        if EMAIL_HOST_USER
+        else "webmaster@localhost"
+    ),
 )
 
 CORS_ALLOWED_ORIGINS = env("CORS_ALLOWED_ORIGINS")

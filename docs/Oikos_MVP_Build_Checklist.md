@@ -99,7 +99,7 @@ Companion checklist for [Oikos_MVP_Build_Plan.md](./Oikos_MVP_Build_Plan.md). Th
   - [x] Allow Coordinators to list, resend, and revoke every Area/Cell Leader invitation regardless of inviter, without exposing higher-role invitations.
   - [x] Allow Membership Leads to list, resend, and revoke every Call Centre Member invitation regardless of inviter, without exposing other-role invitations.
   - [x] Reject every API attempt to create or invite an Admin, including forged role values.
-  - [x] Send invitation email through Resend SMTP and create the active user only after valid acceptance/profile completion.
+  - [x] Send invitation email through Google SMTP and create the active user only after valid acceptance/profile completion.
   - [x] Test permission matrices, duplicate email, token hashing/tampering/expiry/single use, resend, revocation, email delivery, and acceptance.
 
 ### Frontend
@@ -217,7 +217,7 @@ Companion checklist for [Oikos_MVP_Build_Plan.md](./Oikos_MVP_Build_Plan.md). Th
   - [x] Make bulk transfers atomic, preserve old membership/activity history, and restart first-timer retention on reassignment/transfer.
   - [x] Return target-cell capacity warnings without blocking valid assignments or transfers.
   - [x] Persist deduplicated email-outbox entries for the target cell's current Cell Leader and Area Leader as part of assignment.
-  - [x] Dispatch assignment emails immediately after commit through Resend; keep failed deliveries retryable without rolling back the assignment.
+  - [x] Dispatch assignment emails immediately after commit through Google SMTP; keep failed deliveries retryable without rolling back the assignment.
   - [x] Verify unrelated leaders receive no email and reassignment notifies the newly selected cell's leaders.
   - [x] Allow the assigned Cell Leader and supervising Area Leader to view and append notes for linked first-timers while keeping stage transitions read-only.
   - [x] Revoke previous leaders' first-timer/note access immediately on Cell Group reassignment.
