@@ -15,7 +15,7 @@ from accounts.roles import (
     UserRole,
 )
 from firsttimers.models import FirstTimer
-from followup.models import FollowUpStage
+from followup.models import FollowUpRecord, FollowUpStage
 
 from .models import (
     AssignmentEmail,
@@ -813,10 +813,7 @@ def _validate_active_leader(user, *, field_name, expected_roles):
 
 @transaction.atomic
 def assign_cell_group_leader(*, cell_group, leader):
-    cell_group = CellGroup.objects.select_for_update().select_related(
-        "leader",
-        "area_leader",
-    ).get(pk=cell_group.pk)
+    cell_group = CellGroup.objects.select_for_update().get(pk=cell_group.pk)
     _validate_active_leader(
         leader,
         field_name="leader_id",
@@ -830,10 +827,7 @@ def assign_cell_group_leader(*, cell_group, leader):
 
 @transaction.atomic
 def assign_cell_group_area_leader(*, cell_group, area_leader):
-    cell_group = CellGroup.objects.select_for_update().select_related(
-        "leader",
-        "area_leader",
-    ).get(pk=cell_group.pk)
+    cell_group = CellGroup.objects.select_for_update().get(pk=cell_group.pk)
     _validate_active_leader(
         area_leader,
         field_name="area_leader_id",
@@ -1088,8 +1082,17 @@ def _create_assignment_emails(membership):
     return assignment_emails
 
 
-def _move_follow_up_to_assigned(first_timer):
-    follow_up = first_timer.follow_up
+def _lock_first_timer_and_follow_up(first_timer):
+    locked_first_timer = FirstTimer.objects.select_for_update().get(
+        pk=first_timer.pk
+    )
+    locked_follow_up = FollowUpRecord.objects.select_for_update().get(
+        first_timer_id=locked_first_timer.pk
+    )
+    return locked_first_timer, locked_follow_up
+
+
+def _move_follow_up_to_assigned(follow_up):
     if follow_up.stage != FollowUpStage.ASSIGNED:
         follow_up.stage = FollowUpStage.ASSIGNED
         follow_up.save(update_fields=("stage", "stage_changed_at", "updated_at"))
@@ -1102,17 +1105,10 @@ def assign_first_timer_to_cell(*, first_timer, cell_group, assigned_by):
             {"detail": "Your Oikos role cannot assign first-timers."}
         )
 
-    first_timer = (
-        FirstTimer.objects.select_for_update()
-        .select_related("follow_up")
-        .get(pk=first_timer.pk)
-    )
-    cell_group = CellGroup.objects.select_for_update().select_related(
-        "leader",
-        "area_leader",
-    ).get(pk=cell_group.pk)
+    first_timer, follow_up = _lock_first_timer_and_follow_up(first_timer)
+    cell_group = CellGroup.objects.select_for_update().get(pk=cell_group.pk)
 
-    if first_timer.follow_up.stage == FollowUpStage.INTEGRATED:
+    if follow_up.stage == FollowUpStage.INTEGRATED:
         raise ValidationError(
             {
                 "first_timer_reference": (
@@ -1139,7 +1135,7 @@ def assign_first_timer_to_cell(*, first_timer, cell_group, assigned_by):
         current_membership is not None
         and current_membership.cell_group_id == cell_group.pk
     ):
-        _move_follow_up_to_assigned(first_timer)
+        _move_follow_up_to_assigned(follow_up)
         return {
             "member": member,
             "assigned": False,
@@ -1171,7 +1167,7 @@ def assign_first_timer_to_cell(*, first_timer, cell_group, assigned_by):
     membership = CellMembership(member=member, cell_group=cell_group)
     membership.full_clean()
     membership.save()
-    _move_follow_up_to_assigned(first_timer)
+    _move_follow_up_to_assigned(follow_up)
     _create_assignment_emails(membership)
 
     return {
@@ -1190,12 +1186,8 @@ def integrate_first_timer(*, first_timer, integrated_by):
             {"detail": "Your Oikos role cannot mark a first-timer Integrated."}
         )
 
-    first_timer = (
-        FirstTimer.objects.select_for_update()
-        .select_related("follow_up")
-        .get(pk=first_timer.pk)
-    )
-    if first_timer.follow_up.stage == FollowUpStage.INTEGRATED:
+    first_timer, follow_up = _lock_first_timer_and_follow_up(first_timer)
+    if follow_up.stage == FollowUpStage.INTEGRATED:
         return first_timer
     if not first_timer_has_active_cell_membership(first_timer):
         raise ValidationError(
@@ -1207,7 +1199,6 @@ def integrate_first_timer(*, first_timer, integrated_by):
             }
         )
 
-    follow_up = first_timer.follow_up
     follow_up.stage = FollowUpStage.INTEGRATED
     follow_up.save(update_fields=("stage", "stage_changed_at", "updated_at"))
     return first_timer
@@ -1219,16 +1210,12 @@ def transfer_members_to_cell(*, members, target_cell, transferred_by):
     locked_members = list(
         CellMember.objects.select_for_update()
         .filter(pk__in=member_ids)
-        .select_related("first_timer__follow_up")
         .order_by("pk")
     )
     if len(locked_members) != len(member_ids):
         raise ValidationError({"member_ids": "One or more members do not exist."})
 
-    target_cell = CellGroup.objects.select_for_update().select_related(
-        "leader",
-        "area_leader",
-    ).get(pk=target_cell.pk)
+    target_cell = CellGroup.objects.select_for_update().get(pk=target_cell.pk)
     current_memberships = {
         membership.member_id: membership
         for membership in CellMembership.objects.select_for_update()
@@ -1280,6 +1267,24 @@ def transfer_members_to_cell(*, members, target_cell, transferred_by):
                 }
             )
 
+    first_timer_ids = [
+        member.first_timer_id
+        for member in locked_members
+        if member.first_timer_id is not None
+    ]
+    locked_first_timers = {
+        first_timer.pk: first_timer
+        for first_timer in FirstTimer.objects.select_for_update().filter(
+            pk__in=first_timer_ids
+        )
+    }
+    locked_follow_ups = {
+        follow_up.first_timer_id: follow_up
+        for follow_up in FollowUpRecord.objects.select_for_update().filter(
+            first_timer_id__in=first_timer_ids
+        )
+    }
+
     transferred_at = timezone.now()
     retention_restarted_references = []
     for member in locked_members:
@@ -1298,13 +1303,17 @@ def transfer_members_to_cell(*, members, target_cell, transferred_by):
         membership.full_clean()
         membership.save()
 
+        first_timer = locked_first_timers.get(member.first_timer_id)
+        follow_up = locked_follow_ups.get(member.first_timer_id)
         if (
             member.source == CellMemberSource.FIRST_TIMER
-            and member.first_timer.follow_up.stage != FollowUpStage.INTEGRATED
+            and first_timer is not None
+            and follow_up is not None
+            and follow_up.stage != FollowUpStage.INTEGRATED
         ):
-            _move_follow_up_to_assigned(member.first_timer)
+            _move_follow_up_to_assigned(follow_up)
             _create_assignment_emails(membership)
-            retention_restarted_references.append(member.first_timer.reference)
+            retention_restarted_references.append(first_timer.reference)
 
     return {
         "members": locked_members,

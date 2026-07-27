@@ -99,7 +99,7 @@ Companion checklist for [Oikos_MVP_Build_Plan.md](./Oikos_MVP_Build_Plan.md). Th
   - [x] Allow Coordinators to list, resend, and revoke every Area/Cell Leader invitation regardless of inviter, without exposing higher-role invitations.
   - [x] Allow Membership Leads to list, resend, and revoke every Call Centre Member invitation regardless of inviter, without exposing other-role invitations.
   - [x] Reject every API attempt to create or invite an Admin, including forged role values.
-  - [x] Send invitation email through Resend SMTP and create the active user only after valid acceptance/profile completion.
+  - [x] Send invitation email through Google SMTP and create the active user only after valid acceptance/profile completion.
   - [x] Test permission matrices, duplicate email, token hashing/tampering/expiry/single use, resend, revocation, email delivery, and acceptance.
 
 ### Frontend
@@ -217,7 +217,7 @@ Companion checklist for [Oikos_MVP_Build_Plan.md](./Oikos_MVP_Build_Plan.md). Th
   - [x] Make bulk transfers atomic, preserve old membership/activity history, and restart first-timer retention on reassignment/transfer.
   - [x] Return target-cell capacity warnings without blocking valid assignments or transfers.
   - [x] Persist deduplicated email-outbox entries for the target cell's current Cell Leader and Area Leader as part of assignment.
-  - [x] Dispatch assignment emails immediately after commit through Resend; keep failed deliveries retryable without rolling back the assignment.
+  - [x] Dispatch assignment emails immediately after commit through Google SMTP; keep failed deliveries retryable without rolling back the assignment.
   - [x] Verify unrelated leaders receive no email and reassignment notifies the newly selected cell's leaders.
   - [x] Allow the assigned Cell Leader and supervising Area Leader to view and append notes for linked first-timers while keeping stage transitions read-only.
   - [x] Revoke previous leaders' first-timer/note access immediately on Cell Group reassignment.
@@ -368,22 +368,32 @@ Companion checklist for [Oikos_MVP_Build_Plan.md](./Oikos_MVP_Build_Plan.md). Th
 
 ### Backend
 
-- [ ] **Backend 5.1 — Aggregate reporting endpoint**
-  - [ ] Implement the single summary endpoint and all defined metrics.
-  - [ ] Calculate overdue follow-ups using the 7-day rule.
-  - [ ] Calculate attendance, status, status-transition, and check-in metrics.
-  - [ ] Aggregate first-timer retention from the persisted rolling 50%-of-four-meetings milestone on the current assignment epoch.
-  - [ ] Enforce Coordinator/Admin, Area Leader, and Membership Lead response scopes server-side.
-  - [ ] Verify figures against seeded data and eliminate N+1 queries.
+- [x] **Backend 5.1 — Aggregate reporting endpoint**
+  - [x] Implement `GET /api/reports/summary/` as the single dashboard/report aggregate call.
+  - [x] Return current/previous-month first-timer totals, the all-time six-stage funnel, and overdue follow-ups using the 7-full-day rule.
+  - [x] Return monthly and all-time conversion with numerator/denominator/one-decimal rates and percentage-point change from the previous month.
+  - [x] Calculate Monday–Sunday weekly and weighted trailing-four-week attendance across all submitted meetings, including special/makeup dates and Inactive roster members.
+  - [x] Calculate current At-Risk/Critical counts, weekly transition events, welfare completion, per-cell comparisons, and the ordered needs-attention list.
+  - [x] Count non-deleted recent welfare records across historical memberships while attributing current care responsibility to the member's current cell.
+  - [x] Aggregate first-timer retention from `retained_at` on only the current assignment epoch, including currently assigned Integrated/Inactive first-timer members and excluding unassigned first-timers.
+  - [x] Enforce Admin/Coordinator church scope, Area Leader supervised-cell scope, Cell Leader led-cell scope, Membership Lead first-timer-only scope, and Call Centre Member basic-pipeline-only scope server-side.
+  - [x] Omit unauthorized response sections and reject unsupported summary filters.
+  - [x] Verify exact figures, boundary behavior, scope isolation, and constant query count against deterministic seeded tests.
 
 ### Frontend
 
-- [ ] **Frontend 5.1 — Reporting dashboard**
-  - [ ] Implement summary cards and the six-stage funnel.
-  - [ ] Implement the cell comparison table and needs-attention list.
-  - [ ] Link needs-attention entries to the correct member profiles.
-  - [ ] Render the correct dashboard subset for every role.
-  - [ ] Cross-check displayed figures against pipelines, rosters, and attendance data.
+- [x] **Frontend 5.1 — Role-scoped dashboard**
+  - [x] Implement at-a-glance summary cards at `/dashboard`.
+  - [x] Default conversion to monthly, show percentage-point change from last month, and add the all-time toggle.
+  - [x] Add role-authorized quick-action buttons to operational pages and `/reports`.
+  - [x] Render the correct dashboard subset for all six roles, including basic pipeline metrics for Call Centre Members.
+
+- [x] **Frontend 5.2 — Detailed reports**
+  - [x] Implement the detailed reporting workspace at `/reports`.
+  - [x] Implement the six-stage funnel, status changes, cell comparison table, retention, and needs-attention list.
+  - [x] Link needs-attention entries to the correct member profiles.
+  - [x] Prevent Call Centre Members from seeing `/reports` navigation or opening the route.
+  - [x] Cross-check displayed figures against deterministic pipeline, roster, attendance, status-history, and welfare fixtures in automated tests.
 
 - [ ] **Phase 5 gate — Stakeholder/QA has manually cross-verified dashboard figures against underlying records.**
 

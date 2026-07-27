@@ -51,17 +51,25 @@ reset the existing administrator or create duplicates.
 
 ### Invitation email
 
-Oikos uses Resend through Django's SMTP backend. Add `RESEND_API_KEY` and a
-sender on your verified Resend domain to `oikos_backend/.env`:
+Oikos uses Google SMTP through Django's standard email backend. Use a dedicated
+Google mailbox, enable 2-Step Verification, generate a Google App Password, and
+add the SMTP settings to `oikos_backend/.env`:
 
 ```sh
-RESEND_API_KEY=re_xxxxxxxxx
-DEFAULT_FROM_EMAIL=Oikos <invites@notifications.example.org>
+EMAIL_BACKEND=django.core.mail.backends.smtp.EmailBackend
+EMAIL_HOST=smtp.gmail.com
+EMAIL_PORT=587
+EMAIL_HOST_USER=oikos.church@gmail.com
+EMAIL_HOST_PASSWORD=replace-with-a-google-app-password
+EMAIL_USE_TLS=true
+DEFAULT_FROM_EMAIL=Oikos Church <oikos.church@gmail.com>
 FRONTEND_URL=http://localhost:3000
 ```
 
-When no Resend API key is configured, Django prints invitation emails to the
-backend console instead of contacting an external email service.
+Use the 16-character App Password only; never put the mailbox's normal password
+in Oikos. When `EMAIL_HOST_PASSWORD` is empty and no explicit `EMAIL_BACKEND` is
+set, Django prints invitation emails to the backend console instead of
+contacting Google.
 
 ## Frontend development
 

@@ -26,5 +26,11 @@ package = false
 [tool.pytest.ini_options]
 DJANGO_SETTINGS_MODULE = "config.settings.dev"
 python_files = ["tests.py", "test_*.py", "*_tests.py"]
-testpaths = ["core", "accounts", "firsttimers", "cellgroups", "followup"]
-
+testpaths = [
+    "core",
+    "accounts",
+    "firsttimers",
+    "cellgroups",
+    "followup",
+    "reports",
+]

@@ -27,6 +27,8 @@ import {
   useMarkNotificationRead,
   useNotifications,
 } from "./hooks/useNotifications";
+import { useReportSummary } from "./hooks/useReports";
+import { reportSummaryFor } from "./test/reportSummary";
 
 const mockedUseAuth = vi.hoisted(() => vi.fn());
 
@@ -68,6 +70,9 @@ vi.mock("./hooks/useNotifications", () => ({
   useNotifications: vi.fn(),
   useMarkNotificationRead: vi.fn(),
 }));
+vi.mock("./hooks/useReports", () => ({
+  useReportSummary: vi.fn(),
+}));
 
 const mockedUseHealth = vi.mocked(useHealth);
 const mockedUseFirstTimers = vi.mocked(useFirstTimers);
@@ -85,6 +90,7 @@ const mockedUseUpdateCheckIn = vi.mocked(useUpdateCareCheckIn);
 const mockedUseDeleteCheckIn = vi.mocked(useDeleteCareCheckIn);
 const mockedUseNotifications = vi.mocked(useNotifications);
 const mockedUseMarkNotificationRead = vi.mocked(useMarkNotificationRead);
+const mockedUseReportSummary = vi.mocked(useReportSummary);
 
 function healthResult(
   overrides: Record<string, unknown> = {},
@@ -264,6 +270,14 @@ describe("application routes", () => {
       isPending: false,
       variables: undefined,
     } as unknown as ReturnType<typeof useMarkNotificationRead>);
+    mockedUseReportSummary.mockReturnValue({
+      data: reportSummaryFor("admin"),
+      isPending: false,
+      isError: false,
+      isSuccess: true,
+      error: null,
+      refetch: vi.fn(),
+    } as unknown as ReturnType<typeof useReportSummary>);
     authenticateAs("admin");
   });
 
@@ -272,7 +286,7 @@ describe("application routes", () => {
 
     expect(
       screen.getByRole("heading", {
-        name: /Every person known, connected, and cared for/i,
+        name: "Welcome back, admin.",
       }),
     ).toBeInTheDocument();
   });
@@ -309,15 +323,15 @@ describe("application routes", () => {
     expect(screen.getByRole("heading", { name: heading })).toBeInTheDocument();
   });
 
-  it("renders the dashboard and healthy API state at /dashboard", () => {
+  it("renders the role-scoped reporting dashboard at /dashboard", () => {
     renderRoute("/dashboard");
 
     expect(
       screen.getByRole("heading", {
-        name: /Every person known, connected, and cared for/i,
+        name: "Welcome back, admin.",
       }),
     ).toBeInTheDocument();
-    expect(screen.getByText("API is healthy")).toBeInTheDocument();
+    expect(screen.getByText("Ministry overview")).toBeInTheDocument();
   });
 
   it("renders the successful backend payload at /debug/health", () => {
@@ -346,6 +360,7 @@ describe("application routes", () => {
   it.each([
     ["cell_leader", "/user-invitations"],
     ["call_centre_member", "/attendance"],
+    ["call_centre_member", "/reports"],
     ["coordinator", "/debug/health"],
   ] satisfies Array<[UserRole, string]>)
     ("shows a stable 403 when a %s opens %s", (role, path) => {
@@ -382,6 +397,32 @@ describe("application routes", () => {
       screen.getByRole("heading", { name: "Attendance" }),
     ).toBeInTheDocument();
   });
+
+  it.each([
+    "admin",
+    "coordinator",
+    "membership_lead",
+    "area_leader",
+    "cell_leader",
+  ] satisfies UserRole[])(
+    "allows a %s to open its server-scoped reports",
+    (role) => {
+      authenticateAs(role);
+      mockedUseReportSummary.mockReturnValue({
+        data: reportSummaryFor(role),
+        isPending: false,
+        isError: false,
+        isSuccess: true,
+        error: null,
+        refetch: vi.fn(),
+      } as unknown as ReturnType<typeof useReportSummary>);
+      renderRoute("/reports");
+
+      expect(
+        screen.getByRole("heading", { name: "Reports" }),
+      ).toBeInTheDocument();
+    },
+  );
 
   it.each(["membership_lead", "call_centre_member"] satisfies UserRole[])(
     "allows a %s to open the Cell Group assignment directory",

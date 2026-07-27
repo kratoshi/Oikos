@@ -1,7 +1,9 @@
 from datetime import date, time
+from unittest import skipUnless
 from unittest.mock import patch
 
 from django.contrib.auth import get_user_model
+from django.db import connection
 from django.test import TestCase
 
 from accounts.roles import UserRole
@@ -10,6 +12,7 @@ from cellgroups.services import (
     assign_first_timer_to_cell,
     create_cell_group,
     create_existing_cell_member,
+    integrate_first_timer,
     transfer_members_to_cell,
 )
 from firsttimers.services import create_first_timer
@@ -69,6 +72,40 @@ class AssignmentAtomicityTests(TestCase):
         self.assertEqual(first_timer.follow_up.stage, FollowUpStage.NEW)
         self.assertEqual(CellMember.objects.count(), 0)
         self.assertEqual(CellMembership.objects.count(), 0)
+
+    @skipUnless(
+        connection.vendor == "postgresql",
+        "This regression covers PostgreSQL row-lock behavior.",
+    )
+    def test_assignment_and_integration_use_postgresql_safe_row_locks(self):
+        group = create_cell_group(
+            name="PostgreSQL Lock Cell",
+            leader=self.cell_leader,
+            area_leader=self.area_leader,
+            meeting_day=MeetingDay.SATURDAY,
+            meeting_time=time(17, 0),
+            location="1 Oikos Way",
+        )
+        first_timer = create_first_timer(
+            name="PostgreSQL Lock Visitor",
+            phone="08012345679",
+            service_date=date(2026, 7, 19),
+        )
+
+        result = assign_first_timer_to_cell(
+            first_timer=first_timer,
+            cell_group=group,
+            assigned_by=self.membership_lead,
+        )
+        integrated = integrate_first_timer(
+            first_timer=first_timer,
+            integrated_by=self.membership_lead,
+        )
+
+        self.assertTrue(result["assigned"])
+        self.assertEqual(result["member"].current_cell, group)
+        integrated.follow_up.refresh_from_db()
+        self.assertEqual(integrated.follow_up.stage, FollowUpStage.INTEGRATED)
 
     def test_bulk_transfer_rolls_back_every_member_on_partial_failure(self):
         source = create_cell_group(
