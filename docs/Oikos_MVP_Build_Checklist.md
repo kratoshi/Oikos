@@ -277,60 +277,90 @@ Companion checklist for [Oikos_MVP_Build_Plan.md](./Oikos_MVP_Build_Plan.md). Th
 
 ### Backend
 
-- [ ] **Backend 4.1 — Attendance model and API**
-  - [ ] Implement `AttendanceRecord` and bulk attendance submission.
-  - [ ] Implement `CanViewFirstTimerCellActivity` against the linked first-timer member and cell relationships.
-  - [ ] Implement retrieval by cell and meeting date.
-  - [ ] Update existing records instead of creating duplicates.
-  - [ ] Enforce submission permissions across all cells personally led by a Cell/Area Leader.
+- [x] **Backend 4.1 — Attendance model and API**
+  - [x] Implement `AttendanceSubmission`, transfer-aware `AttendanceRecord`, and bulk complete-roster attendance submission.
+  - [x] Record every omitted roster member absent, including inactive members, without retroactively including members who joined after the meeting.
+  - [x] Allow regular, special, and makeup meetings while rejecting future dates.
+  - [x] Enforce the seven-day correction window from the initial submission without resetting it.
+  - [x] Implement `CanViewFirstTimerCellActivity` against the linked first-timer member and cell relationships.
+  - [x] Implement retrieval by cell and meeting date with missing submissions distinct from explicit absences.
+  - [x] Update existing records instead of creating duplicates.
+  - [x] Enforce church-wide Admin/Coordinator access and submission permissions across all cells personally led or supervised by a Cell/Area Leader.
+  - [x] Persist permanent rolling four-meeting retention achievement per first-timer assignment and restart it on transfer.
+  - [x] Keep member, membership, and attendance records audit-only in Django Admin so Phase 4 invariants cannot be bypassed.
 
-- [ ] **Backend 4.2 — At-Risk/Critical status engine**
-  - [ ] Compute Active, At-Risk, and Critical from explicit submitted records.
-  - [ ] Apply the 3-absence and 6-absence thresholds exactly.
-  - [ ] Ensure missing submissions do not count as absences.
-  - [ ] Reset a returning member to Active after a recorded presence.
-  - [ ] Record every status transition in order.
+- [x] **Backend 4.2 — At-Risk/Critical status engine**
+  - [x] Compute Active, At-Risk, and Critical from explicit submitted records.
+  - [x] Apply the 3-absence and 6-absence thresholds exactly.
+  - [x] Ensure missing submissions do not count as absences.
+  - [x] Reset a returning member to Active after a recorded presence.
+  - [x] Keep inactive members `Inactive` while continuing to store their attendance, and suppress their status alerts until explicit reactivation.
+  - [x] Start a fresh attendance streak after explicit reactivation while retaining inactive-period attendance history.
+  - [x] Preserve the person-level absence streak across cell transfers.
+  - [x] Record every automated and manual status transition in order with its source and actor/submission context.
 
-- [ ] **Backend 4.3 — Welfare check-in model and API**
-  - [ ] Implement `CareCheckIn`, creation, and chronological history.
-  - [ ] Snapshot member status when each check-in is logged.
-  - [ ] Enforce cell-scoped read/write permissions.
-  - [ ] Implement read-only first-timer cell activity access.
-  - [ ] Cap Membership Lead activity data at the first four submitted post-assignment meetings without exposing the wider roster.
+- [x] **Backend 4.3 — Welfare check-in model and API**
+  - [x] Implement transfer-aware `CareCheckIn`, creation, chronological history, creator-only scoped editing, and Admin-only auditable soft deletion.
+  - [x] Reject future check-in dates.
+  - [x] Snapshot member status when each check-in is logged.
+  - [x] Enforce cell-scoped read/write permissions.
+  - [x] Provide a scoped general member activity endpoint combining profile, retention, attendance, transitions, and non-deleted welfare history.
+  - [x] Implement read-only first-timer cell activity access.
+  - [x] Cap Membership Lead activity data and its reported status at the first four submitted post-assignment meetings, excluding post-cutoff created/edited welfare data without exposing the wider roster.
 
-- [ ] **Backend 4.4 — Status-change alerts**
-  - [ ] Implement notifications, unread state, and mark-as-read behavior.
-  - [ ] Generate in-app and email alerts only on transitions into At-Risk or Critical.
-  - [ ] Notify each unique Cell Leader, Area Leader, Coordinator, and Admin once; deduplicate a user who holds both cell and area responsibility.
-  - [ ] Prevent duplicate alerts during unchanged recomputations.
-  - [ ] Verify unrelated leaders receive no alert.
+- [x] **Backend 4.4 — Status-change alerts**
+  - [x] Implement user-scoped notifications, unread count, and idempotent mark-as-read behavior.
+  - [x] Generate in-app and email alerts only on transitions into At-Risk or Critical.
+  - [x] Notify each unique active Cell Leader, Area Leader, Coordinator, and Admin once; deduplicate a user who holds both cell and area responsibility.
+  - [x] Prevent duplicate alerts during unchanged recomputations while allowing fresh alerts for genuine later transitions.
+  - [x] Verify unrelated and inactive leaders receive no alert.
+  - [x] Route alerts to current responsible leadership when historical attendance is submitted or corrected after transfer.
+  - [x] Keep attendance, status transitions, and in-app notifications committed when email fails, with a retryable outbox entry and management command.
+  - [x] Treat rendering/template failures as retryable outbox failures.
+  - [x] Verify the absence-to-alert-to-check-in flow end to end through the APIs.
 
 ### Frontend
 
-- [ ] **Frontend 4.1 — Weekly attendance check-in**
-  - [ ] Implement date selection and per-member present/absent controls.
-  - [ ] Submit attendance in bulk and restore saved state on reload.
-  - [ ] Distinguish missing submissions from submitted absences.
-  - [ ] Allow Cell Leaders across every cell they lead and Area Leaders across every cell they supervise.
+- [x] **Frontend 4.1 — Weekly attendance check-in**
+  - [x] Implement a scoped Cell Group selector, non-future meeting date selection, and per-member attendance controls.
+  - [x] Persist the selected Cell Group/date in the URL and add a roster-to-attendance shortcut.
+  - [x] Submit attendance in bulk and restore saved state on reload.
+  - [x] Distinguish unrecorded rows in a missing submission from submitted absences and explain that omitted members will be recorded absent.
+  - [x] Enforce the backend-provided seven-day correction lock in the interface.
+  - [x] Allow Cell Leaders across every cell they lead and Area Leaders across every cell they supervise.
+  - [x] Refresh the affected roster cache after submission and expose assignment-retention fields in the frontend contract.
+  - [x] Cover the attendance API, query cache, route, page states, bulk submission, restoration, correction lock, scoped cell switching, future-date guard, and roster shortcut with frontend tests.
 
-- [ ] **Frontend 4.2 — Roster status indicators**
-  - [ ] Display Active, At-Risk, Critical, and Inactive states correctly.
-  - [ ] Implement status filtering and sorting.
-  - [ ] Refresh changed statuses immediately after attendance submission.
+- [x] **Frontend 4.2 — Roster status indicators**
+  - [x] Display Active, At-Risk, Critical, and Inactive states correctly.
+  - [x] Add status summaries and filtering without removing inactive members from the roster.
+  - [x] Sort by care priority (`Critical`, `At-Risk`, `Active`, `Inactive`) and then alphabetically.
+  - [x] Show a recoverable empty state when a selected status has no members.
+  - [x] Synchronize changed statuses into the roster cache immediately after attendance submission, then revalidate against the backend.
+  - [x] Cover badge states, care-priority ordering, filters, empty filter results, and attendance-to-roster cache synchronization with frontend tests.
 
-- [ ] **Frontend 4.3 — Welfare check-in UI**
-  - [ ] Implement check-in logging from the member detail page.
-  - [ ] Combine attendance and welfare activity into a timeline.
-  - [ ] Enforce actions across all personally led cells, including eligible Area Leaders acting as Cell Leader.
-  - [ ] Show Membership Leads a read-only timeline capped at the first four post-assignment meetings.
+- [x] **Frontend 4.3 — Welfare check-in UI**
+  - [x] Implement a scoped member-care route and link it from each Cell Group roster.
+  - [x] Implement check-in logging with a today-defaulted, non-future date and required welfare notes.
+  - [x] Combine transfer-aware attendance, status transitions, and welfare check-ins into one chronological timeline.
+  - [x] Add creator-only editing and capability-driven Admin deletion with confirmation and audit-trail messaging.
+  - [x] Update check-in history immediately after creation, editing, or deletion and revalidate it against the backend.
+  - [x] Enforce actions across all personally led cells, including eligible Area Leaders acting as Cell Leader.
+  - [x] Add linked cell activity to first-timer details without requesting it for unassigned first-timers or Call Centre Members.
+  - [x] Show Membership Leads a read-only timeline capped at the first four post-assignment meetings with a clear cell-ministry handoff message.
+  - [x] Cover API contracts, query-cache synchronization, combined activity, role/capability actions, mutations, routes, roster navigation, and capped first-timer visibility with frontend tests.
 
-- [ ] **Frontend 4.4 — Notification inbox**
-  - [ ] Implement the notification icon and accurate unread count.
-  - [ ] Display only notifications belonging to the current user.
-  - [ ] Navigate to the relevant member and mark the notification as read.
-  - [ ] Verify behavior for Coordinator, Area Leader, and Cell Leader roles.
+- [x] **Frontend 4.4 — Notification inbox**
+  - [x] Implement a responsive header notification icon and accurate unread badge with a `99+` visual cap.
+  - [x] Display the current user's newest-first API inbox with distinct At-Risk/Critical and read/unread states.
+  - [x] Add loading, empty, retryable error, Escape, outside-click, and route-change behavior.
+  - [x] Refresh on focus, poll every 60 seconds, and refresh after attendance submission.
+  - [x] Optimistically mark a notification read with rollback on failure.
+  - [x] Navigate to the relevant member-care profile after read-request settlement, including when that request fails.
+  - [x] Verify behavior for Coordinator, Area Leader, and Cell Leader roles.
+  - [x] Cover notification API contracts, polling, optimistic success/rollback, badge counts, inbox states, interactions, role rendering, and member navigation with frontend tests.
 
-- [ ] **Phase 4 gate — Three submitted absences trigger At-Risk, notify each unique leader once (including dual-leadership deduplication), and support a recorded welfare check-in.**
+- [x] **Phase 4 gate — Three submitted absences trigger At-Risk, notify each unique leader once (including dual-leadership deduplication), navigate the alert to the scoped member-care profile, and support a recorded welfare check-in visible in the combined timeline.**
 
 ---
 
@@ -342,7 +372,7 @@ Companion checklist for [Oikos_MVP_Build_Plan.md](./Oikos_MVP_Build_Plan.md). Th
   - [ ] Implement the single summary endpoint and all defined metrics.
   - [ ] Calculate overdue follow-ups using the 7-day rule.
   - [ ] Calculate attendance, status, status-transition, and check-in metrics.
-  - [ ] Classify first-timer retention as retained, not retained, or pending from the first four meetings.
+  - [ ] Aggregate first-timer retention from the persisted rolling 50%-of-four-meetings milestone on the current assignment epoch.
   - [ ] Enforce Coordinator/Admin, Area Leader, and Membership Lead response scopes server-side.
   - [ ] Verify figures against seeded data and eliminate N+1 queries.
 

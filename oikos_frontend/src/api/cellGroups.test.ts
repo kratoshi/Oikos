@@ -9,9 +9,11 @@ import {
   createCellMember,
   createCellGroup,
   getCellGroup,
+  getCellGroupAttendance,
   listCellGroups,
   listCellMembers,
   listLeadershipOptions,
+  submitCellGroupAttendance,
   transferCellMembers,
   updateCellMemberStatus,
   type CellGroup,
@@ -164,5 +166,32 @@ describe("Cell Group API", () => {
         { area_leader_id: 10 },
       ],
     ]);
+  });
+
+  it("loads and submits a complete attendance snapshot", async () => {
+    const adapter = vi.fn(async (config: InternalAxiosRequestConfig) =>
+      response(config, {}),
+    );
+    apiClient.defaults.adapter = adapter;
+
+    await getCellGroupAttendance(7, "2026-07-25");
+    await submitCellGroupAttendance(7, {
+      meeting_date: "2026-07-25",
+      present_member_ids: [11, 12],
+    });
+
+    expect(adapter.mock.calls[0][0]).toMatchObject({
+      method: "get",
+      url: "/cellgroups/7/attendance/",
+      params: { date: "2026-07-25" },
+    });
+    expect(adapter.mock.calls[1][0].method).toBe("post");
+    expect(adapter.mock.calls[1][0].url).toBe(
+      "/cellgroups/7/attendance/",
+    );
+    expect(JSON.parse(adapter.mock.calls[1][0].data as string)).toEqual({
+      meeting_date: "2026-07-25",
+      present_member_ids: [11, 12],
+    });
   });
 });

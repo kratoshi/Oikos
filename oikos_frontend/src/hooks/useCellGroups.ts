@@ -7,16 +7,20 @@ import {
   createCellGroup,
   createCellMember,
   getCellGroup,
+  getCellGroupAttendance,
   listCellGroups,
   listCellMembers,
   listLeadershipOptions,
+  submitCellGroupAttendance,
   transferCellMembers,
   updateCellMemberStatus,
+  type AttendanceSnapshot,
   type CellGroup,
   type CellMember,
   type CellMemberStatus,
   type CreateCellMemberInput,
   type CreateCellGroupInput,
+  type SubmitAttendanceInput,
 } from "../api/cellGroups";
 
 export const cellGroupKeys = {
@@ -28,6 +32,8 @@ export const cellGroupKeys = {
   rosters: () => [...cellGroupKeys.all, "roster"] as const,
   roster: (cellGroupId: number) =>
     [...cellGroupKeys.rosters(), cellGroupId] as const,
+  attendance: (cellGroupId: number, meetingDate: string) =>
+    [...cellGroupKeys.all, "attendance", cellGroupId, meetingDate] as const,
   leadershipOptions: () =>
     [...cellGroupKeys.all, "leadership-options"] as const,
 };
@@ -52,6 +58,53 @@ export function useCellMembers(cellGroupId: number) {
     queryKey: cellGroupKeys.roster(cellGroupId),
     queryFn: () => listCellMembers(cellGroupId),
     enabled: cellGroupId > 0,
+  });
+}
+
+export function useCellGroupAttendance(
+  cellGroupId: number,
+  meetingDate: string,
+) {
+  return useQuery({
+    queryKey: cellGroupKeys.attendance(cellGroupId, meetingDate),
+    queryFn: () => getCellGroupAttendance(cellGroupId, meetingDate),
+    enabled: cellGroupId > 0 && Boolean(meetingDate),
+  });
+}
+
+export function useSubmitCellGroupAttendance(cellGroupId: number) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (input: SubmitAttendanceInput) =>
+      submitCellGroupAttendance(cellGroupId, input),
+    onSuccess: (snapshot) => {
+      queryClient.setQueryData<AttendanceSnapshot>(
+        cellGroupKeys.attendance(cellGroupId, snapshot.meeting_date),
+        snapshot,
+      );
+      const statuses = new Map(
+        snapshot.records.map((record) => [
+          record.member_id,
+          record.member_status,
+        ]),
+      );
+      queryClient.setQueryData<CellMember[]>(
+        cellGroupKeys.roster(cellGroupId),
+        (current) =>
+          current?.map((member) => {
+            const status = statuses.get(member.id);
+            return status && status !== member.status
+              ? { ...member, status }
+              : member;
+          }),
+      );
+      void queryClient.invalidateQueries({
+        queryKey: cellGroupKeys.roster(cellGroupId),
+      });
+      void queryClient.invalidateQueries({
+        queryKey: ["notifications"],
+      });
+    },
   });
 }
 

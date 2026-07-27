@@ -1,4 +1,5 @@
 from django.contrib.auth import get_user_model
+from django.utils import timezone
 from rest_framework import serializers
 
 from accounts.roles import UserRole
@@ -6,13 +7,18 @@ from core.serializers import StrictFieldsSerializer
 from followup.models import FollowUpStage
 
 from .models import (
+    AttendanceRecord,
+    CareCheckIn,
     CellGroup,
     CellMember,
     CellMembership,
     CellMemberSource,
     CellMemberStatus,
     MeetingDay,
+    MemberStatusTransition,
+    Notification,
 )
+from .access import can_delete_care_check_in, can_edit_care_check_in
 
 
 class CellLeaderSummarySerializer(serializers.Serializer):
@@ -165,6 +171,8 @@ class CellMembershipSummarySerializer(serializers.ModelSerializer):
             "cell_group",
             "started_at",
             "retention_started_at",
+            "is_retained",
+            "retained_at",
         )
         read_only_fields = fields
 
@@ -267,3 +275,264 @@ class TransferResultSerializer(serializers.Serializer):
         read_only=True,
         allow_null=True,
     )
+
+
+class AttendanceQuerySerializer(StrictFieldsSerializer):
+    date = serializers.DateField(required=True)
+
+
+class SubmitAttendanceSerializer(StrictFieldsSerializer):
+    meeting_date = serializers.DateField()
+    present_member_ids = serializers.ListField(
+        child=serializers.IntegerField(min_value=1),
+        allow_empty=True,
+    )
+
+    def validate_present_member_ids(self, value):
+        if len(value) != len(set(value)):
+            raise serializers.ValidationError("Member IDs must be unique.")
+        return value
+
+
+class AttendanceRecordSerializer(serializers.Serializer):
+    membership_id = serializers.IntegerField(read_only=True)
+    member_id = serializers.IntegerField(read_only=True)
+    member_name = serializers.CharField(read_only=True)
+    member_status = serializers.CharField(read_only=True)
+    member_source = serializers.CharField(read_only=True)
+    present = serializers.BooleanField(read_only=True, allow_null=True)
+
+
+class AttendanceSubmissionSerializer(serializers.Serializer):
+    id = serializers.IntegerField(read_only=True, allow_null=True)
+    cell_group_id = serializers.IntegerField(read_only=True)
+    meeting_date = serializers.DateField(read_only=True)
+    submitted = serializers.BooleanField(read_only=True)
+    first_submitted_at = serializers.DateTimeField(
+        read_only=True,
+        allow_null=True,
+    )
+    updated_at = serializers.DateTimeField(read_only=True, allow_null=True)
+    editable_until = serializers.DateTimeField(read_only=True, allow_null=True)
+    is_editable = serializers.BooleanField(read_only=True)
+    records = AttendanceRecordSerializer(many=True, read_only=True)
+
+
+class CreateCareCheckInSerializer(StrictFieldsSerializer):
+    check_in_date = serializers.DateField(
+        required=False,
+        default=timezone.localdate,
+    )
+    notes = serializers.CharField(trim_whitespace=True)
+
+
+class UpdateCareCheckInSerializer(StrictFieldsSerializer):
+    check_in_date = serializers.DateField(required=False)
+    notes = serializers.CharField(required=False, trim_whitespace=True)
+
+    def validate(self, attrs):
+        if not attrs:
+            raise serializers.ValidationError(
+                {"detail": "Provide a check-in date or notes to update."}
+            )
+        return attrs
+
+
+class CareCheckInSerializer(serializers.ModelSerializer):
+    membership_id = serializers.IntegerField(read_only=True)
+    cell_group = BasicCellGroupSerializer(
+        source="membership.cell_group",
+        read_only=True,
+    )
+    checked_in_by = CellLeaderSummarySerializer(read_only=True)
+    can_edit = serializers.SerializerMethodField()
+    can_delete = serializers.SerializerMethodField()
+
+    class Meta:
+        model = CareCheckIn
+        fields = (
+            "id",
+            "membership_id",
+            "cell_group",
+            "checked_in_by",
+            "check_in_date",
+            "notes",
+            "member_status_at_time",
+            "created_at",
+            "updated_at",
+            "can_edit",
+            "can_delete",
+        )
+        read_only_fields = fields
+
+    def get_can_edit(self, check_in):
+        request = self.context.get("request")
+        return bool(
+            request
+            and can_edit_care_check_in(request.user, check_in)
+        )
+
+    def get_can_delete(self, check_in):
+        request = self.context.get("request")
+        return bool(
+            request
+            and can_delete_care_check_in(request.user)
+        )
+
+
+class CellActivityMemberSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = CellMember
+        fields = ("id", "name", "phone", "source")
+        read_only_fields = fields
+
+
+class CellActivityAttendanceSerializer(serializers.ModelSerializer):
+    membership_id = serializers.IntegerField(read_only=True)
+    meeting_date = serializers.DateField(
+        source="submission.meeting_date",
+        read_only=True,
+    )
+    meeting_at = serializers.DateTimeField(
+        source="submission.meeting_at",
+        read_only=True,
+    )
+    cell_group = BasicCellGroupSerializer(
+        source="membership.cell_group",
+        read_only=True,
+    )
+
+    class Meta:
+        model = AttendanceRecord
+        fields = (
+            "id",
+            "membership_id",
+            "cell_group",
+            "meeting_date",
+            "meeting_at",
+            "present",
+        )
+        read_only_fields = fields
+
+
+class CellActivityStatusTransitionSerializer(serializers.ModelSerializer):
+    changed_by = CellLeaderSummarySerializer(read_only=True)
+    cell_group = serializers.SerializerMethodField()
+
+    class Meta:
+        model = MemberStatusTransition
+        fields = (
+            "id",
+            "old_status",
+            "new_status",
+            "source",
+            "changed_at",
+            "changed_by",
+            "cell_group",
+        )
+        read_only_fields = fields
+
+    def get_cell_group(self, transition):
+        if transition.attendance_submission_id is None:
+            return None
+        return BasicCellGroupSerializer(
+            transition.attendance_submission.cell_group
+        ).data
+
+
+class FirstTimerCellActivitySerializer(serializers.Serializer):
+    first_timer_reference = serializers.UUIDField(
+        source="first_timer.reference",
+        read_only=True,
+    )
+    member = CellActivityMemberSerializer(read_only=True)
+    current_cell = serializers.SerializerMethodField()
+    current_status = serializers.CharField(read_only=True, allow_null=True)
+    is_retained = serializers.BooleanField(read_only=True)
+    retained_at = serializers.DateTimeField(read_only=True, allow_null=True)
+    limited_to_first_four_meetings = serializers.BooleanField(read_only=True)
+    window_closed = serializers.BooleanField(read_only=True)
+    attendance = CellActivityAttendanceSerializer(
+        source="attendance_records",
+        many=True,
+        read_only=True,
+    )
+    status_transitions = CellActivityStatusTransitionSerializer(
+        many=True,
+        read_only=True,
+    )
+    check_ins = CareCheckInSerializer(
+        source="care_check_ins",
+        many=True,
+        read_only=True,
+    )
+
+    def get_current_cell(self, activity):
+        membership = activity["current_membership"]
+        if membership is None:
+            return None
+        return BasicCellGroupSerializer(membership.cell_group).data
+
+
+class CellMemberActivitySerializer(serializers.Serializer):
+    member = CellActivityMemberSerializer(read_only=True)
+    current_membership = CellMembershipSummarySerializer(read_only=True)
+    current_status = serializers.CharField(read_only=True)
+    is_retained = serializers.BooleanField(read_only=True)
+    retained_at = serializers.DateTimeField(read_only=True, allow_null=True)
+    attendance = CellActivityAttendanceSerializer(
+        source="attendance_records",
+        many=True,
+        read_only=True,
+    )
+    status_transitions = CellActivityStatusTransitionSerializer(
+        many=True,
+        read_only=True,
+    )
+    check_ins = CareCheckInSerializer(
+        source="care_check_ins",
+        many=True,
+        read_only=True,
+    )
+
+
+class NotificationMemberSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = CellMember
+        fields = ("id", "name", "status", "source")
+        read_only_fields = fields
+
+
+class NotificationSerializer(serializers.ModelSerializer):
+    cell_member = NotificationMemberSerializer(read_only=True)
+    cell_group = BasicCellGroupSerializer(read_only=True)
+    email_delivery_status = serializers.CharField(
+        source="email_outbox.status",
+        read_only=True,
+    )
+
+    class Meta:
+        model = Notification
+        fields = (
+            "id",
+            "notification_type",
+            "message",
+            "cell_member",
+            "cell_group",
+            "is_read",
+            "read_at",
+            "email_delivery_status",
+            "created_at",
+        )
+        read_only_fields = fields
+
+
+class MarkNotificationReadSerializer(StrictFieldsSerializer):
+    is_read = serializers.BooleanField()
+
+    def validate_is_read(self, value):
+        if not value:
+            raise serializers.ValidationError(
+                "This endpoint only marks notifications as read."
+            )
+        return value

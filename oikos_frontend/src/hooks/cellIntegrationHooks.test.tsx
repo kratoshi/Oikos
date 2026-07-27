@@ -8,8 +8,10 @@ import {
   assignCellGroupLeader,
   assignFirstTimer,
   createCellMember,
+  submitCellGroupAttendance,
   transferCellMembers,
   updateCellMemberStatus,
+  type AttendanceSnapshot,
   type AssignmentResult,
   type CellGroup,
   type CellMember,
@@ -25,6 +27,7 @@ import {
   useAssignCellGroupLeader,
   useAssignFirstTimer,
   useCreateCellMember,
+  useSubmitCellGroupAttendance,
   useTransferCellMembers,
   useUpdateCellMemberStatus,
 } from "./useCellGroups";
@@ -41,6 +44,7 @@ vi.mock("../api/cellGroups", async (importOriginal) => {
     assignCellGroupLeader: vi.fn(),
     assignFirstTimer: vi.fn(),
     createCellMember: vi.fn(),
+    submitCellGroupAttendance: vi.fn(),
     transferCellMembers: vi.fn(),
     updateCellMemberStatus: vi.fn(),
   };
@@ -57,6 +61,7 @@ const mockedAssign = vi.mocked(assignFirstTimer);
 const mockedAssignAreaLeader = vi.mocked(assignCellGroupAreaLeader);
 const mockedAssignLeader = vi.mocked(assignCellGroupLeader);
 const mockedCreateMember = vi.mocked(createCellMember);
+const mockedSubmitAttendance = vi.mocked(submitCellGroupAttendance);
 const mockedTransfer = vi.mocked(transferCellMembers);
 const mockedUpdateStatus = vi.mocked(updateCellMemberStatus);
 const mockedIntegrate = vi.mocked(integrateFirstTimer);
@@ -99,6 +104,7 @@ describe("Cell integration query hooks", () => {
     mockedAssignAreaLeader.mockReset();
     mockedAssignLeader.mockReset();
     mockedCreateMember.mockReset();
+    mockedSubmitAttendance.mockReset();
     mockedTransfer.mockReset();
     mockedUpdateStatus.mockReset();
     mockedIntegrate.mockReset();
@@ -166,6 +172,8 @@ describe("Cell integration query hooks", () => {
         cell_group: originalGroup,
         started_at: "2026-07-20T10:00:00Z",
         retention_started_at: "2026-07-20T10:00:00Z",
+        is_retained: false,
+        retained_at: null,
       },
     };
     client.setQueryData(cellGroupKeys.list(), [originalGroup]);
@@ -232,6 +240,58 @@ describe("Cell integration query hooks", () => {
 
     expect(client.getQueryData<CellMember[]>(cellGroupKeys.roster(7))?.[0].status)
       .toBe("inactive");
+  });
+
+  it("stores submitted attendance and invalidates the affected roster", async () => {
+    const client = queryClient();
+    const snapshot = {
+      id: 41,
+      cell_group_id: 7,
+      meeting_date: "2026-07-25",
+      submitted: true,
+      first_submitted_at: "2026-07-25T18:00:00Z",
+      updated_at: "2026-07-25T18:00:00Z",
+      editable_until: "2026-08-01T18:00:00Z",
+      is_editable: true,
+      records: [
+        {
+          membership_id: 21,
+          member_id: member.id,
+          member_name: member.name,
+          member_status: "at_risk",
+          member_source: member.source,
+          present: false,
+        },
+      ],
+    } satisfies AttendanceSnapshot;
+    client.setQueryData(cellGroupKeys.roster(7), [member]);
+    const notificationKey = ["notifications", "inbox"];
+    client.setQueryData(notificationKey, {
+      unread_count: 0,
+      notifications: [],
+    });
+    mockedSubmitAttendance.mockResolvedValue(snapshot);
+    const { result } = renderHook(() => useSubmitCellGroupAttendance(7), {
+      wrapper: wrapper(client),
+    });
+
+    await act(async () => {
+      await result.current.mutateAsync({
+        meeting_date: "2026-07-25",
+        present_member_ids: [11],
+      });
+    });
+
+    expect(
+      client.getQueryData(cellGroupKeys.attendance(7, "2026-07-25")),
+    ).toEqual(snapshot);
+    expect(
+      client.getQueryData<CellMember[]>(cellGroupKeys.roster(7))?.[0].status,
+    ).toBe("at_risk");
+    expect(client.getQueryState(cellGroupKeys.roster(7))?.isInvalidated).toBe(
+      true,
+    );
+    expect(client.getQueryState(notificationKey)?.isInvalidated).toBe(true);
   });
 
   it("invalidates pipeline and Cell Group data after assignment and transfer", async () => {

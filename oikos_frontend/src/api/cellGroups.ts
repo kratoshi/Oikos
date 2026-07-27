@@ -53,6 +53,8 @@ export interface CellMembership {
   cell_group: CellGroup;
   started_at: string;
   retention_started_at: string;
+  is_retained: boolean;
+  retained_at: string | null;
 }
 
 export interface CellMember {
@@ -86,6 +88,32 @@ export interface TransferResult {
   transferred_count: number;
   retention_restarted_references: string[];
   capacity_warning: string | null;
+}
+
+export interface AttendanceRecord {
+  membership_id: number;
+  member_id: number;
+  member_name: string;
+  member_status: CellMemberStatus;
+  member_source: CellMemberSource;
+  present: boolean | null;
+}
+
+export interface AttendanceSnapshot {
+  id: number | null;
+  cell_group_id: number;
+  meeting_date: string;
+  submitted: boolean;
+  first_submitted_at: string | null;
+  updated_at: string | null;
+  editable_until: string | null;
+  is_editable: boolean;
+  records: AttendanceRecord[];
+}
+
+export interface SubmitAttendanceInput {
+  meeting_date: string;
+  present_member_ids: number[];
 }
 
 export async function listCellGroups() {
@@ -181,6 +209,28 @@ export async function transferCellMembers(
   const response = await apiClient.post<TransferResult>(
     `/cellgroups/${targetCellGroupId}/transfer-members/`,
     { member_ids: memberIds },
+  );
+  return response.data;
+}
+
+export async function getCellGroupAttendance(
+  cellGroupId: number,
+  meetingDate: string,
+) {
+  const response = await apiClient.get<AttendanceSnapshot>(
+    `/cellgroups/${cellGroupId}/attendance/`,
+    { params: { date: meetingDate } },
+  );
+  return response.data;
+}
+
+export async function submitCellGroupAttendance(
+  cellGroupId: number,
+  input: SubmitAttendanceInput,
+) {
+  const response = await apiClient.post<AttendanceSnapshot>(
+    `/cellgroups/${cellGroupId}/attendance/`,
+    input,
   );
   return response.data;
 }

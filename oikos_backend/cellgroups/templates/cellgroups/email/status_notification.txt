@@ -1,0 +1,9 @@
+Hello {{ recipient.first_name|default:recipient.username }},
+
+{{ notification.message }}
+
+Member: {{ member.name }}
+Cell Group: {{ cell_group.name }}
+Status: {{ notification.status_transition.get_new_status_display }}
+
+Please sign in to Oikos to review the member's attendance history and coordinate the appropriate care.

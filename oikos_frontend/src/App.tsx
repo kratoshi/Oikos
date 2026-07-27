@@ -15,6 +15,8 @@ import { FollowUpPage } from "./pages/FollowUpPage";
 import { HealthPage } from "./pages/HealthPage";
 import { InvitationManagementPage } from "./pages/InvitationManagementPage";
 import { LoginPage } from "./pages/LoginPage";
+import { AttendancePage } from "./pages/AttendancePage";
+import { MemberCarePage } from "./pages/MemberCarePage";
 
 export default function App() {
   return (
@@ -51,19 +53,13 @@ export default function App() {
               path="/cell-groups/:cellGroupId"
               element={<CellGroupRosterPage />}
             />
+            <Route
+              path="/members/:memberId"
+              element={<MemberCarePage />}
+            />
           </Route>
           <Route element={<RoleRoute access={routeAccess.attendance} />}>
-            <Route
-              path="/attendance"
-              element={
-                <FeaturePlaceholderPage
-                  eyebrow="Cell meetings"
-                  title="Attendance"
-                  description="Submit meeting attendance and identify members who may need timely pastoral care."
-                  phase="Phase 4"
-                />
-              }
-            />
+            <Route path="/attendance" element={<AttendancePage />} />
           </Route>
           <Route element={<RoleRoute access={routeAccess.reports} />}>
             <Route

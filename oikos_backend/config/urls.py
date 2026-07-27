@@ -9,5 +9,6 @@ urlpatterns = [
     path("api/followup/", include("followup.urls")),
     path("api/cellgroups/", include("cellgroups.urls")),
     path("api/cellmembers/", include("cellgroups.member_urls")),
+    path("api/notifications/", include("cellgroups.notification_urls")),
     path("api/", include("core.urls")),
 ]

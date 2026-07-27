@@ -1,9 +1,13 @@
 import { useEffect, useState, type FormEvent } from "react";
+import { Link } from "react-router-dom";
 
 import { apiErrorMessage, apiFieldErrors } from "../../api/errors";
 import type { AssignmentResult, CellGroup } from "../../api/cellGroups";
 import type { FirstTimerDetail, FollowUpStage } from "../../api/firstTimers";
+import type { CellMemberStatus } from "../../api/cellGroups";
+import { MemberActivityTimeline } from "../care/MemberActivityTimeline";
 import { useAssignFirstTimer } from "../../hooks/useCellGroups";
+import { useFirstTimerCellActivity } from "../../hooks/useMemberCare";
 import {
   useAddFollowUpNote,
   useFirstTimer,
@@ -18,6 +22,8 @@ interface FollowUpDetailPanelProps {
   canWriteNotes: boolean;
   canAssign: boolean;
   canIntegrate: boolean;
+  canViewCellActivity: boolean;
+  cellActivityReadOnly: boolean;
   cellGroups: CellGroup[];
   onClose: () => void;
 }
@@ -29,6 +35,12 @@ const dateTimeFormatter = new Intl.DateTimeFormat("en-NG", {
   dateStyle: "medium",
   timeStyle: "short",
 });
+const cellStatusLabels: Record<CellMemberStatus, string> = {
+  active: "Active",
+  at_risk: "At-Risk",
+  critical: "Critical",
+  inactive: "Inactive",
+};
 
 function formatDate(value: string) {
   return dateFormatter.format(new Date(value));
@@ -48,6 +60,8 @@ export function FollowUpDetailPanel({
   canWriteNotes,
   canAssign,
   canIntegrate,
+  canViewCellActivity,
+  cellActivityReadOnly,
   cellGroups,
   onClose,
 }: FollowUpDetailPanelProps) {
@@ -56,6 +70,10 @@ export function FollowUpDetailPanel({
   const noteMutation = useAddFollowUpNote();
   const assignmentMutation = useAssignFirstTimer();
   const integrationMutation = useIntegrateFirstTimer();
+  const cellActivityQuery = useFirstTimerCellActivity(
+    reference,
+    Boolean(canViewCellActivity && detailQuery.data?.cell_group),
+  );
   const [noteBody, setNoteBody] = useState("");
   const [noteError, setNoteError] = useState<string | null>(null);
   const [targetCellId, setTargetCellId] = useState("");
@@ -294,6 +312,91 @@ export function FollowUpDetailPanel({
                 </p>
               )}
             </section>
+
+            {canViewCellActivity && detailQuery.data.cell_group && (
+              <section className="rounded-3xl border border-stone-200 bg-white p-6">
+                <p className="text-sm font-bold uppercase tracking-[0.16em] text-sky-700">
+                  Cell ministry activity
+                </p>
+                <h3 className="mt-2 font-serif text-2xl font-bold">
+                  Attendance and welfare
+                </h3>
+
+                {cellActivityQuery.isPending && (
+                  <div role="status" className="mt-5 space-y-3">
+                    <div className="h-20 animate-pulse rounded-2xl bg-stone-200" />
+                    <div className="h-32 animate-pulse rounded-2xl bg-stone-200" />
+                    <span className="sr-only">Loading cell activity…</span>
+                  </div>
+                )}
+
+                {cellActivityQuery.isError && (
+                  <div className="mt-5 rounded-2xl bg-red-50 p-4">
+                    <p role="alert" className="text-sm text-red-800">
+                      {apiErrorMessage(
+                        cellActivityQuery.error,
+                        "Cell activity could not be loaded.",
+                      )}
+                    </p>
+                    <button
+                      type="button"
+                      onClick={() => void cellActivityQuery.refetch()}
+                      className="mt-3 text-sm font-bold text-red-800 underline"
+                    >
+                      Try again
+                    </button>
+                  </div>
+                )}
+
+                {cellActivityQuery.data && (
+                  <>
+                    <div className="mt-5 flex flex-wrap items-center gap-2">
+                      {cellActivityQuery.data.current_status && (
+                        <span className="rounded-full bg-stone-100 px-3 py-1.5 text-xs font-bold text-stone-700">
+                          {
+                            cellStatusLabels[
+                              cellActivityQuery.data.current_status
+                            ]
+                          }
+                        </span>
+                      )}
+                      <span className="rounded-full bg-sky-100 px-3 py-1.5 text-xs font-bold text-sky-900">
+                        {cellActivityQuery.data.is_retained
+                          ? "Retained"
+                          : "Retention in progress"}
+                      </span>
+                    </div>
+
+                    {cellActivityQuery.data.limited_to_first_four_meetings && (
+                      <p className="mt-4 rounded-2xl bg-amber-50 px-4 py-3 text-sm leading-6 text-amber-950">
+                        {cellActivityQuery.data.window_closed
+                          ? "Cell ministry handoff complete. This read-only view is capped at the first four submitted meetings after assignment."
+                          : "Membership Lead read-only window: activity remains visible until the fourth submitted meeting after assignment."}
+                      </p>
+                    )}
+
+                    <div className="mt-5">
+                      <MemberActivityTimeline
+                        attendance={cellActivityQuery.data.attendance}
+                        statusTransitions={
+                          cellActivityQuery.data.status_transitions
+                        }
+                        checkIns={cellActivityQuery.data.check_ins}
+                      />
+                    </div>
+
+                    {!cellActivityReadOnly && (
+                      <Link
+                        to={`/members/${cellActivityQuery.data.member.id}`}
+                        className="mt-5 inline-flex font-bold text-emerald-800 hover:underline"
+                      >
+                        Open full member care profile →
+                      </Link>
+                    )}
+                  </>
+                )}
+              </section>
+            )}
 
             <section className="rounded-3xl border border-stone-200 bg-white p-6">
               <p className="text-sm font-bold uppercase tracking-[0.16em] text-emerald-700">

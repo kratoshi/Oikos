@@ -17,38 +17,62 @@ from firsttimers.models import FirstTimer
 from firsttimers.serializers import FirstTimerDetailSerializer
 
 from .access import cell_groups_visible_to
-from .models import CellGroup, CellMember, CellMembership
+from .models import CareCheckIn, CellGroup, CellMember, CellMembership, Notification
 from .permissions import (
+    CanAccessMemberCare,
     CanAssignAreaLeader,
     CanAssignCellLeader,
     CanBulkTransferMembers,
     CanCreateCellGroup,
+    CanManageCellAttendance,
     CanManageCellRoster,
+    CanDeleteCareCheckIn,
+    CanEditCareCheckIn,
     CanViewCellRoster,
+    CanViewFirstTimerCellActivity,
 )
 from .serializers import (
     AssignAreaLeaderSerializer,
     AssignCellLeaderSerializer,
     AssignFirstTimerSerializer,
     AssignmentResultSerializer,
+    AttendanceQuerySerializer,
+    AttendanceSubmissionSerializer,
     BasicCellGroupSerializer,
     BulkTransferMembersSerializer,
     CellGroupSerializer,
+    CellMemberActivitySerializer,
     CellMemberSerializer,
+    CareCheckInSerializer,
+    CreateCareCheckInSerializer,
     CreateCellGroupSerializer,
     CreateExistingCellMemberSerializer,
     LeadershipOptionSerializer,
+    MarkNotificationReadSerializer,
+    NotificationSerializer,
+    SubmitAttendanceSerializer,
     TransferResultSerializer,
+    FirstTimerCellActivitySerializer,
+    UpdateCareCheckInSerializer,
     UpdateCellMemberStatusSerializer,
 )
 from .services import (
     assign_cell_group_area_leader,
     assign_cell_group_leader,
     assign_first_timer_to_cell,
+    attendance_snapshot,
+    change_member_status_manually,
+    cell_member_activity,
+    create_care_check_in,
     create_cell_group,
     create_existing_cell_member,
+    first_timer_cell_activity,
     integrate_first_timer,
+    mark_notification_read,
+    submit_cell_attendance,
+    soft_delete_care_check_in,
     transfer_members_to_cell,
+    update_care_check_in,
 )
 
 
@@ -241,6 +265,57 @@ class CellGroupMembersView(APIView):
         )
 
 
+class CellGroupAttendanceView(APIView):
+    permission_classes = [IsAuthenticated]
+
+    def get_cell_group(self, request):
+        cell_group = get_object_or_404(
+            cell_group_queryset(),
+            pk=self.kwargs["cell_group_id"],
+        )
+        permission = CanManageCellAttendance()
+        if not permission.has_object_permission(request, self, cell_group):
+            self.permission_denied(request, message=permission.message)
+        return cell_group
+
+    def get(self, request, cell_group_id):
+        cell_group = self.get_cell_group(request)
+        query = AttendanceQuerySerializer(data=request.query_params)
+        query.is_valid(raise_exception=True)
+        try:
+            snapshot = attendance_snapshot(
+                cell_group=cell_group,
+                meeting_date=query.validated_data["date"],
+            )
+        except DjangoValidationError as error:
+            raise_api_validation(error)
+        return Response(AttendanceSubmissionSerializer(snapshot).data)
+
+    def post(self, request, cell_group_id):
+        cell_group = self.get_cell_group(request)
+        serializer = SubmitAttendanceSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        try:
+            snapshot, created = submit_cell_attendance(
+                cell_group=cell_group,
+                meeting_date=serializer.validated_data["meeting_date"],
+                present_member_ids=serializer.validated_data[
+                    "present_member_ids"
+                ],
+                submitted_by=request.user,
+            )
+        except DjangoValidationError as error:
+            raise_api_validation(error)
+        return Response(
+            AttendanceSubmissionSerializer(snapshot).data,
+            status=(
+                status.HTTP_201_CREATED
+                if created
+                else status.HTTP_200_OK
+            ),
+        )
+
+
 class AssignFirstTimerView(APIView):
     permission_classes = [CanManageFirstTimerPipeline]
 
@@ -300,13 +375,221 @@ class CellMemberStatusView(APIView):
 
         serializer = UpdateCellMemberStatusSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
-        member.status = serializer.validated_data["status"]
         try:
-            member.full_clean()
-            member.save(update_fields=("status", "status_updated_at", "updated_at"))
+            member, _ = change_member_status_manually(
+                member=member,
+                new_status=serializer.validated_data["status"],
+                changed_by=request.user,
+            )
         except DjangoValidationError as error:
             raise_api_validation(error)
         return Response(CellMemberSerializer(member).data)
+
+
+class CellMemberActivityView(APIView):
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request, member_id):
+        member = get_object_or_404(CellMember, pk=member_id)
+        permission = CanAccessMemberCare()
+        if not permission.has_object_permission(request, self, member):
+            self.permission_denied(request, message=permission.message)
+        activity = cell_member_activity(member=member)
+        return Response(
+            CellMemberActivitySerializer(
+                activity,
+                context={"request": request},
+            ).data
+        )
+
+
+class CellMemberCareCheckInListCreateView(APIView):
+    permission_classes = [IsAuthenticated]
+
+    def get_member(self, request):
+        member = get_object_or_404(
+            CellMember.objects.prefetch_related("memberships__cell_group"),
+            pk=self.kwargs["member_id"],
+        )
+        permission = CanAccessMemberCare()
+        if not permission.has_object_permission(request, self, member):
+            self.permission_denied(request, message=permission.message)
+        return member
+
+    def get(self, request, member_id):
+        member = self.get_member(request)
+        check_ins = (
+            CareCheckIn.objects.filter(
+                membership__member=member,
+                deleted_at__isnull=True,
+            )
+            .select_related(
+                "membership__cell_group__leader",
+                "membership__cell_group__area_leader",
+                "membership__member",
+                "checked_in_by",
+            )
+            .order_by("check_in_date", "created_at", "id")
+        )
+        return Response(
+            CareCheckInSerializer(
+                check_ins,
+                many=True,
+                context={"request": request},
+            ).data
+        )
+
+    def post(self, request, member_id):
+        member = self.get_member(request)
+        serializer = CreateCareCheckInSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        try:
+            check_in = create_care_check_in(
+                member=member,
+                checked_in_by=request.user,
+                **serializer.validated_data,
+            )
+        except DjangoValidationError as error:
+            raise_api_validation(error)
+        check_in = get_object_or_404(
+            CareCheckIn.objects.select_related(
+                "membership__cell_group__leader",
+                "membership__cell_group__area_leader",
+                "membership__member",
+                "checked_in_by",
+            ),
+            pk=check_in.pk,
+        )
+        return Response(
+            CareCheckInSerializer(
+                check_in,
+                context={"request": request},
+            ).data,
+            status=status.HTTP_201_CREATED,
+        )
+
+
+class CellMemberCareCheckInDetailView(APIView):
+    permission_classes = [IsAuthenticated]
+
+    def get_check_in(self):
+        return get_object_or_404(
+            CareCheckIn.objects.select_related(
+                "membership__cell_group__leader",
+                "membership__cell_group__area_leader",
+                "membership__member",
+                "checked_in_by",
+            ),
+            pk=self.kwargs["check_in_id"],
+            membership__member_id=self.kwargs["member_id"],
+            deleted_at__isnull=True,
+        )
+
+    def patch(self, request, member_id, check_in_id):
+        check_in = self.get_check_in()
+        permission = CanEditCareCheckIn()
+        if not permission.has_object_permission(request, self, check_in):
+            self.permission_denied(request, message=permission.message)
+        serializer = UpdateCareCheckInSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        try:
+            updated = update_care_check_in(
+                check_in=check_in,
+                **serializer.validated_data,
+            )
+        except DjangoValidationError as error:
+            raise_api_validation(error)
+        return Response(
+            CareCheckInSerializer(
+                updated,
+                context={"request": request},
+            ).data
+        )
+
+    def delete(self, request, member_id, check_in_id):
+        permission = CanDeleteCareCheckIn()
+        if not permission.has_permission(request, self):
+            self.permission_denied(request, message=permission.message)
+        check_in = self.get_check_in()
+        try:
+            soft_delete_care_check_in(
+                check_in=check_in,
+                deleted_by=request.user,
+            )
+        except DjangoValidationError as error:
+            raise_api_validation(error)
+        return Response(status=status.HTTP_204_NO_CONTENT)
+
+
+class FirstTimerCellActivityView(APIView):
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request, reference):
+        first_timer = get_object_or_404(
+            FirstTimer.objects.select_related("cell_member"),
+            reference=reference,
+        )
+        permission = CanViewFirstTimerCellActivity()
+        if not permission.has_object_permission(request, self, first_timer):
+            self.permission_denied(request, message=permission.message)
+        try:
+            activity = first_timer_cell_activity(
+                first_timer=first_timer,
+                user=request.user,
+            )
+        except DjangoValidationError as error:
+            raise_api_validation(error)
+        return Response(
+            FirstTimerCellActivitySerializer(
+                activity,
+                context={"request": request},
+            ).data
+        )
+
+
+class NotificationListView(APIView):
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request):
+        notifications = (
+            Notification.objects.filter(recipient=request.user)
+            .select_related(
+                "cell_member",
+                "cell_group__leader",
+                "cell_group__area_leader",
+                "email_outbox",
+            )
+            .order_by("-created_at", "-id")
+        )
+        return Response(
+            {
+                "unread_count": notifications.filter(is_read=False).count(),
+                "notifications": NotificationSerializer(
+                    notifications,
+                    many=True,
+                ).data,
+            }
+        )
+
+
+class NotificationDetailView(APIView):
+    permission_classes = [IsAuthenticated]
+
+    def patch(self, request, notification_id):
+        serializer = MarkNotificationReadSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        notification = get_object_or_404(
+            Notification.objects.select_related(
+                "cell_member",
+                "cell_group__leader",
+                "cell_group__area_leader",
+                "email_outbox",
+            ),
+            pk=notification_id,
+            recipient=request.user,
+        )
+        notification = mark_notification_read(notification=notification)
+        return Response(NotificationSerializer(notification).data)
 
 
 class TransferMembersView(APIView):

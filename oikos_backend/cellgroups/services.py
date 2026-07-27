@@ -1,7 +1,11 @@
+from datetime import datetime
+
 from django.conf import settings
+from django.contrib.auth import get_user_model
 from django.core.exceptions import ValidationError
 from django.core.mail import EmailMultiAlternatives
 from django.db import transaction
+from django.db.models import Q
 from django.template.loader import render_to_string
 from django.utils import timezone
 
@@ -16,17 +20,756 @@ from followup.models import FollowUpStage
 from .models import (
     AssignmentEmail,
     AssignmentEmailStatus,
+    AttendanceRecord,
+    AttendanceSubmission,
+    CareCheckIn,
     CellGroup,
     CellMember,
     CellMembership,
     CellMemberSource,
     CellMemberStatus,
+    MemberStatusTransition,
+    MemberStatusTransitionSource,
     MembershipEndReason,
+    Notification,
+    NotificationEmail,
+    NotificationEmailStatus,
+    NotificationType,
 )
 
 
 def _normalize_text(value):
     return value.strip() if isinstance(value, str) else value
+
+
+def _validate_attendance_date(meeting_date, *, now=None):
+    now = now or timezone.now()
+    if meeting_date > timezone.localdate(now):
+        raise ValidationError(
+            {"meeting_date": "Attendance cannot be submitted for a future date."}
+        )
+
+
+def _meeting_at(cell_group, meeting_date):
+    naive_value = datetime.combine(meeting_date, cell_group.meeting_time)
+    return timezone.make_aware(naive_value, timezone.get_current_timezone())
+
+
+def _memberships_at_meeting(cell_group, meeting_at, *, lock=False):
+    queryset = (
+        CellMembership.objects.filter(
+            cell_group=cell_group,
+            started_at__lte=meeting_at,
+        )
+        .filter(Q(ended_at__isnull=True) | Q(ended_at__gt=meeting_at))
+        .select_related("member", "cell_group")
+        .order_by("member__name", "member_id", "id")
+    )
+    if lock:
+        queryset = queryset.select_for_update()
+    return queryset
+
+
+def _validate_present_member_ids(present_member_ids, memberships):
+    if len(present_member_ids) != len(set(present_member_ids)):
+        raise ValidationError(
+            {"present_member_ids": "Member IDs must be unique."}
+        )
+    roster_ids = {membership.member_id for membership in memberships}
+    unknown_ids = set(present_member_ids) - roster_ids
+    if unknown_ids:
+        raise ValidationError(
+            {
+                "present_member_ids": (
+                    "Every present member must belong to this Cell Group at "
+                    "the meeting time."
+                )
+            }
+        )
+    return set(present_member_ids)
+
+
+def _apply_member_status(
+    *,
+    member,
+    new_status,
+    source,
+    attendance_submission=None,
+    changed_by=None,
+    changed_at=None,
+):
+    if new_status not in CellMemberStatus.values:
+        raise ValidationError({"status": "Select a valid member status."})
+    if member.status == new_status:
+        return member, None
+
+    changed_at = changed_at or timezone.now()
+    old_status = member.status
+    CellMember.objects.filter(pk=member.pk).update(
+        status=new_status,
+        status_updated_at=changed_at,
+        updated_at=changed_at,
+    )
+    member.status = new_status
+    member.status_updated_at = changed_at
+    member.updated_at = changed_at
+    transition = MemberStatusTransition(
+        member=member,
+        old_status=old_status,
+        new_status=new_status,
+        source=source,
+        attendance_submission=attendance_submission,
+        changed_by=changed_by,
+        changed_at=changed_at,
+    )
+    transition.full_clean()
+    transition.save()
+    _create_status_notifications(transition)
+    return member, transition
+
+
+def _notification_type_for_status(status):
+    return {
+        CellMemberStatus.AT_RISK: NotificationType.STATUS_AT_RISK,
+        CellMemberStatus.CRITICAL: NotificationType.STATUS_CRITICAL,
+    }.get(status)
+
+
+def _status_notification_message(*, member, cell_group, status):
+    return (
+        f"{member.name} in {cell_group.name} is now "
+        f"{CellMemberStatus(status).label} based on submitted attendance."
+    )
+
+
+def _status_notification_recipients(cell_group, *, include_cell_leadership=True):
+    User = get_user_model()
+    recipients = {}
+    if include_cell_leadership:
+        recipients.update(
+            {
+                user.pk: user
+                for user in (cell_group.leader, cell_group.area_leader)
+                if user is not None and user.is_active
+            }
+        )
+    for user in User.objects.filter(
+        role__in=(UserRole.ADMIN, UserRole.COORDINATOR),
+        is_active=True,
+    ):
+        recipients[user.pk] = user
+    return recipients.values()
+
+
+def _create_status_notifications(transition):
+    notification_type = _notification_type_for_status(transition.new_status)
+    if (
+        notification_type is None
+        or transition.attendance_submission_id is None
+    ):
+        return []
+
+    current_membership = (
+        CellMembership.objects.filter(
+            member=transition.member,
+            ended_at__isnull=True,
+        )
+        .select_related("cell_group__leader", "cell_group__area_leader")
+        .first()
+    )
+    cell_group = (
+        current_membership.cell_group
+        if current_membership is not None
+        else transition.attendance_submission.cell_group
+    )
+    notifications = []
+    for recipient in _status_notification_recipients(
+        cell_group,
+        include_cell_leadership=current_membership is not None,
+    ):
+        notification, created = Notification.objects.get_or_create(
+            recipient=recipient,
+            status_transition=transition,
+            defaults={
+                "cell_member": transition.member,
+                "cell_group": cell_group,
+                "notification_type": notification_type,
+                "message": _status_notification_message(
+                    member=transition.member,
+                    cell_group=cell_group,
+                    status=transition.new_status,
+                ),
+            },
+        )
+        email_outbox, email_created = NotificationEmail.objects.get_or_create(
+            notification=notification,
+            defaults={"recipient_email": recipient.email},
+        )
+        notifications.append(notification)
+        if created or email_created:
+            transaction.on_commit(
+                lambda email_id=email_outbox.pk: send_notification_email(email_id)
+            )
+    return notifications
+
+
+@transaction.atomic
+def mark_notification_read(*, notification, read_at=None):
+    notification = Notification.objects.select_for_update().get(
+        pk=notification.pk
+    )
+    if notification.is_read:
+        return notification
+    notification.is_read = True
+    notification.read_at = read_at or timezone.now()
+    notification.full_clean()
+    notification.save(update_fields=("is_read", "read_at"))
+    return notification
+
+
+@transaction.atomic
+def change_member_status_manually(
+    *,
+    member,
+    new_status,
+    changed_by,
+    changed_at=None,
+):
+    if new_status not in {
+        CellMemberStatus.ACTIVE,
+        CellMemberStatus.INACTIVE,
+    }:
+        raise ValidationError(
+            {"status": "Only Active and Inactive may be selected manually."}
+        )
+    member = CellMember.objects.select_for_update().get(pk=member.pk)
+    return _apply_member_status(
+        member=member,
+        new_status=new_status,
+        source=MemberStatusTransitionSource.MANUAL,
+        changed_by=changed_by,
+        changed_at=changed_at,
+    )
+
+
+@transaction.atomic
+def recompute_member_status(*, member, attendance_submission):
+    member_id = member.pk if isinstance(member, CellMember) else member
+    member = CellMember.objects.select_for_update().get(pk=member_id)
+    if member.status == CellMemberStatus.INACTIVE:
+        return member, None
+
+    latest_reactivation = (
+        member.status_transitions.filter(
+            source=MemberStatusTransitionSource.MANUAL,
+            old_status=CellMemberStatus.INACTIVE,
+            new_status=CellMemberStatus.ACTIVE,
+        )
+        .order_by("-changed_at", "-id")
+        .first()
+    )
+    records = AttendanceRecord.objects.filter(membership__member=member)
+    if latest_reactivation is not None:
+        records = records.filter(
+            submission__meeting_at__gt=latest_reactivation.changed_at
+        )
+    records = records.order_by(
+        "-submission__meeting_at",
+        "-submission_id",
+        "-id",
+    )
+
+    absence_streak = 0
+    for present in records.values_list("present", flat=True):
+        if present:
+            break
+        absence_streak += 1
+        if absence_streak >= 6:
+            break
+
+    if absence_streak >= 6:
+        new_status = CellMemberStatus.CRITICAL
+    elif absence_streak >= 3:
+        new_status = CellMemberStatus.AT_RISK
+    else:
+        new_status = CellMemberStatus.ACTIVE
+
+    return _apply_member_status(
+        member=member,
+        new_status=new_status,
+        source=MemberStatusTransitionSource.ATTENDANCE,
+        attendance_submission=attendance_submission,
+    )
+
+
+@transaction.atomic
+def evaluate_first_timer_retention(*, membership, evaluated_at=None):
+    membership = (
+        CellMembership.objects.select_for_update()
+        .select_related("member")
+        .get(pk=membership.pk)
+    )
+    if (
+        membership.retained_at is not None
+        or membership.member.source != CellMemberSource.FIRST_TIMER
+    ):
+        return membership
+
+    attendance_states = list(
+        AttendanceRecord.objects.filter(membership=membership)
+        .order_by("submission__meeting_at", "submission_id", "id")
+        .values_list("present", flat=True)
+    )
+    qualifies = any(
+        sum(attendance_states[index : index + 4]) >= 2
+        for index in range(max(0, len(attendance_states) - 3))
+    )
+    if qualifies:
+        membership.retained_at = evaluated_at or timezone.now()
+        membership.save(update_fields=("retained_at",))
+    return membership
+
+
+@transaction.atomic
+def create_care_check_in(
+    *,
+    member,
+    checked_in_by,
+    check_in_date,
+    notes,
+):
+    member = CellMember.objects.select_for_update().get(pk=member.pk)
+    membership = (
+        CellMembership.objects.select_for_update()
+        .filter(member=member, ended_at__isnull=True)
+        .select_related("cell_group")
+        .first()
+    )
+    if membership is None:
+        raise ValidationError(
+            {"detail": "This member has no current Cell Membership."}
+        )
+    check_in = CareCheckIn(
+        membership=membership,
+        checked_in_by=checked_in_by,
+        check_in_date=check_in_date,
+        notes=_normalize_text(notes),
+        member_status_at_time=member.status,
+    )
+    check_in.full_clean()
+    check_in.save()
+    return check_in
+
+
+@transaction.atomic
+def update_care_check_in(
+    *,
+    check_in,
+    check_in_date=None,
+    notes=None,
+):
+    check_in = (
+        CareCheckIn.objects.select_for_update()
+        .select_related("membership__member", "membership__cell_group")
+        .get(pk=check_in.pk)
+    )
+    if check_in.deleted_at is not None:
+        raise ValidationError({"detail": "This care check-in has been deleted."})
+    if check_in_date is not None:
+        check_in.check_in_date = check_in_date
+    if notes is not None:
+        check_in.notes = _normalize_text(notes)
+    check_in.full_clean()
+    check_in.save(update_fields=("check_in_date", "notes", "updated_at"))
+    return check_in
+
+
+@transaction.atomic
+def soft_delete_care_check_in(*, check_in, deleted_by, deleted_at=None):
+    check_in = CareCheckIn.objects.select_for_update().get(pk=check_in.pk)
+    if check_in.deleted_at is not None:
+        return check_in
+    check_in.deleted_at = deleted_at or timezone.now()
+    check_in.deleted_by = deleted_by
+    check_in.full_clean()
+    check_in.save(update_fields=("deleted_at", "deleted_by", "updated_at"))
+    return check_in
+
+
+def _transition_effective_at(transition):
+    if transition.attendance_submission_id is not None:
+        return transition.attendance_submission.meeting_at
+    return transition.changed_at
+
+
+def first_timer_cell_activity(*, first_timer, user):
+    member = (
+        CellMember.objects.filter(first_timer=first_timer)
+        .select_related("first_timer")
+        .first()
+    )
+    if member is None:
+        raise ValidationError(
+            {"detail": "This first-timer has no linked Cell Member."}
+        )
+    current_membership = (
+        CellMembership.objects.filter(member=member, ended_at__isnull=True)
+        .select_related("cell_group__leader", "cell_group__area_leader")
+        .first()
+    )
+    is_membership_lead = user.role == UserRole.MEMBERSHIP_LEAD
+    attendance_queryset = (
+        AttendanceRecord.objects.filter(membership__member=member)
+        .select_related(
+            "submission__cell_group__leader",
+            "submission__cell_group__area_leader",
+            "membership__cell_group",
+        )
+        .order_by("submission__meeting_at", "submission_id", "id")
+    )
+    transitions = list(
+        MemberStatusTransition.objects.filter(member=member)
+        .select_related(
+            "attendance_submission__cell_group__leader",
+            "attendance_submission__cell_group__area_leader",
+            "changed_by",
+        )
+        .order_by("changed_at", "id")
+    )
+    check_ins = (
+        CareCheckIn.objects.filter(
+            membership__member=member,
+            deleted_at__isnull=True,
+        )
+        .select_related(
+            "membership__cell_group__leader",
+            "membership__cell_group__area_leader",
+            "checked_in_by",
+        )
+        .order_by("check_in_date", "created_at", "id")
+    )
+
+    if not is_membership_lead:
+        return {
+            "first_timer": first_timer,
+            "member": member,
+            "current_membership": current_membership,
+            "current_status": member.status,
+            "is_retained": bool(
+                current_membership and current_membership.is_retained
+            ),
+            "retained_at": (
+                current_membership.retained_at
+                if current_membership
+                else None
+            ),
+            "limited_to_first_four_meetings": False,
+            "window_closed": False,
+            "attendance_records": list(attendance_queryset),
+            "status_transitions": transitions,
+            "care_check_ins": list(check_ins),
+        }
+
+    if current_membership is None:
+        return {
+            "first_timer": first_timer,
+            "member": member,
+            "current_membership": None,
+            "current_status": None,
+            "is_retained": False,
+            "retained_at": None,
+            "limited_to_first_four_meetings": True,
+            "window_closed": False,
+            "attendance_records": [],
+            "status_transitions": [],
+            "care_check_ins": [],
+        }
+
+    visible_attendance = list(
+        attendance_queryset.filter(membership=current_membership)[:4]
+    )
+    window_closed = len(visible_attendance) == 4
+    cutoff_at = (
+        visible_attendance[-1].submission.meeting_at
+        if window_closed
+        else timezone.now()
+    )
+    visibility_cutoff_at = (
+        visible_attendance[-1].submission.first_submitted_at
+        if window_closed
+        else timezone.now()
+    )
+    visible_submission_ids = {
+        record.submission_id for record in visible_attendance
+    }
+    visible_transitions = [
+        transition
+        for transition in transitions
+        if (
+            (
+                transition.attendance_submission_id
+                in visible_submission_ids
+            )
+            or (
+                transition.attendance_submission_id is None
+                and current_membership.started_at
+                <= transition.changed_at
+                <= visibility_cutoff_at
+            )
+        )
+    ]
+    assignment_start_date = timezone.localtime(
+        current_membership.started_at
+    ).date()
+    cutoff_date = timezone.localtime(cutoff_at).date()
+    visible_check_ins = list(
+        check_ins.filter(
+            membership=current_membership,
+            check_in_date__gte=assignment_start_date,
+            check_in_date__lte=cutoff_date,
+            created_at__lte=visibility_cutoff_at,
+            updated_at__lte=visibility_cutoff_at,
+        )
+    )
+
+    status_as_of_cutoff = CellMemberStatus.ACTIVE
+    if transitions:
+        ordered_by_effective_time = sorted(
+            transitions,
+            key=lambda transition: (
+                _transition_effective_at(transition),
+                transition.pk,
+            ),
+        )
+        status_as_of_cutoff = ordered_by_effective_time[0].old_status
+        for transition in ordered_by_effective_time:
+            if _transition_effective_at(transition) <= cutoff_at:
+                status_as_of_cutoff = transition.new_status
+
+    return {
+        "first_timer": first_timer,
+        "member": member,
+        "current_membership": current_membership,
+        "current_status": status_as_of_cutoff,
+        "is_retained": current_membership.is_retained,
+        "retained_at": current_membership.retained_at,
+        "limited_to_first_four_meetings": True,
+        "window_closed": window_closed,
+        "attendance_records": visible_attendance,
+        "status_transitions": visible_transitions,
+        "care_check_ins": visible_check_ins,
+    }
+
+
+def cell_member_activity(*, member):
+    member = CellMember.objects.select_related("first_timer").get(pk=member.pk)
+    current_membership = (
+        CellMembership.objects.filter(member=member, ended_at__isnull=True)
+        .select_related("cell_group__leader", "cell_group__area_leader")
+        .first()
+    )
+    attendance_records = list(
+        AttendanceRecord.objects.filter(membership__member=member)
+        .select_related(
+            "submission__cell_group__leader",
+            "submission__cell_group__area_leader",
+            "membership__cell_group",
+        )
+        .order_by("submission__meeting_at", "submission_id", "id")
+    )
+    status_transitions = list(
+        MemberStatusTransition.objects.filter(member=member)
+        .select_related(
+            "attendance_submission__cell_group__leader",
+            "attendance_submission__cell_group__area_leader",
+            "changed_by",
+        )
+        .order_by("changed_at", "id")
+    )
+    care_check_ins = list(
+        CareCheckIn.objects.filter(
+            membership__member=member,
+            deleted_at__isnull=True,
+        )
+        .select_related(
+            "membership__cell_group__leader",
+            "membership__cell_group__area_leader",
+            "checked_in_by",
+        )
+        .order_by("check_in_date", "created_at", "id")
+    )
+    return {
+        "member": member,
+        "current_membership": current_membership,
+        "current_status": member.status,
+        "is_retained": bool(
+            current_membership and current_membership.is_retained
+        ),
+        "retained_at": (
+            current_membership.retained_at
+            if current_membership
+            else None
+        ),
+        "attendance_records": attendance_records,
+        "status_transitions": status_transitions,
+        "care_check_ins": care_check_ins,
+    }
+
+
+def attendance_snapshot(*, cell_group, meeting_date, now=None):
+    now = now or timezone.now()
+    _validate_attendance_date(meeting_date, now=now)
+    submission = (
+        AttendanceSubmission.objects.filter(
+            cell_group=cell_group,
+            meeting_date=meeting_date,
+        )
+        .select_related("cell_group", "submitted_by", "last_updated_by")
+        .first()
+    )
+    if submission is None:
+        meeting_at = _meeting_at(cell_group, meeting_date)
+        memberships = list(_memberships_at_meeting(cell_group, meeting_at))
+        return {
+            "id": None,
+            "cell_group_id": cell_group.pk,
+            "meeting_date": meeting_date,
+            "submitted": False,
+            "first_submitted_at": None,
+            "updated_at": None,
+            "editable_until": None,
+            "is_editable": True,
+            "records": [
+                {
+                    "membership_id": membership.pk,
+                    "member_id": membership.member_id,
+                    "member_name": membership.member.name,
+                    "member_status": membership.member.status,
+                    "member_source": membership.member.source,
+                    "present": None,
+                }
+                for membership in memberships
+            ],
+        }
+
+    records = (
+        submission.records.select_related("membership__member")
+        .order_by("membership__member__name", "membership__member_id", "id")
+    )
+    return {
+        "id": submission.pk,
+        "cell_group_id": submission.cell_group_id,
+        "meeting_date": submission.meeting_date,
+        "submitted": True,
+        "first_submitted_at": submission.first_submitted_at,
+        "updated_at": submission.updated_at,
+        "editable_until": submission.correction_deadline,
+        "is_editable": now <= submission.correction_deadline,
+        "records": [
+            {
+                "membership_id": record.membership_id,
+                "member_id": record.membership.member_id,
+                "member_name": record.membership.member.name,
+                "member_status": record.membership.member.status,
+                "member_source": record.membership.member.source,
+                "present": record.present,
+            }
+            for record in records
+        ],
+    }
+
+
+@transaction.atomic
+def submit_cell_attendance(
+    *,
+    cell_group,
+    meeting_date,
+    present_member_ids,
+    submitted_by,
+    now=None,
+):
+    now = now or timezone.now()
+    _validate_attendance_date(meeting_date, now=now)
+    cell_group = CellGroup.objects.select_for_update().get(pk=cell_group.pk)
+    submission = (
+        AttendanceSubmission.objects.select_for_update()
+        .filter(cell_group=cell_group, meeting_date=meeting_date)
+        .first()
+    )
+    created = submission is None
+
+    if submission is None:
+        meeting_at = _meeting_at(cell_group, meeting_date)
+        memberships = list(
+            _memberships_at_meeting(cell_group, meeting_at, lock=True)
+        )
+        present_ids = _validate_present_member_ids(
+            present_member_ids,
+            memberships,
+        )
+        submission = AttendanceSubmission(
+            cell_group=cell_group,
+            meeting_date=meeting_date,
+            meeting_at=meeting_at,
+            submitted_by=submitted_by,
+            last_updated_by=submitted_by,
+        )
+        submission.full_clean()
+        submission.save()
+        for membership in memberships:
+            record = AttendanceRecord(
+                submission=submission,
+                membership=membership,
+                present=membership.member_id in present_ids,
+                recorded_by=submitted_by,
+            )
+            record.full_clean()
+            record.save()
+    else:
+        if now > submission.correction_deadline:
+            raise ValidationError(
+                {
+                    "meeting_date": (
+                        "Attendance can no longer be corrected because the "
+                        "seven-day correction window has closed."
+                    )
+                }
+            )
+        records = list(
+            submission.records.select_for_update().select_related(
+                "membership__member"
+            )
+        )
+        memberships = [record.membership for record in records]
+        present_ids = _validate_present_member_ids(
+            present_member_ids,
+            memberships,
+        )
+        for record in records:
+            record.present = record.membership.member_id in present_ids
+            record.recorded_by = submitted_by
+            record.full_clean()
+            record.save(update_fields=("present", "recorded_by", "updated_at"))
+        submission.last_updated_by = submitted_by
+        submission.save(update_fields=("last_updated_by", "updated_at"))
+
+    member_ids = {
+        membership.member_id
+        for membership in memberships
+    }
+    for member_id in sorted(member_ids):
+        recompute_member_status(
+            member=member_id,
+            attendance_submission=submission,
+        )
+    for membership in sorted(memberships, key=lambda item: item.pk):
+        evaluate_first_timer_retention(membership=membership)
+
+    return attendance_snapshot(
+        cell_group=cell_group,
+        meeting_date=meeting_date,
+        now=now,
+    ), created
 
 
 @transaction.atomic
@@ -178,6 +921,86 @@ def capacity_warning_for(cell_group):
         f"{cell_group.name} is over its capacity of {cell_group.capacity} "
         f"with {current_count} current members."
     )
+
+
+@transaction.atomic
+def send_notification_email(notification_email_id):
+    notification_email = (
+        NotificationEmail.objects.select_for_update()
+        .select_related(
+            "notification__recipient",
+            "notification__cell_member",
+            "notification__cell_group",
+            "notification__status_transition",
+        )
+        .get(pk=notification_email_id)
+    )
+    if notification_email.status == NotificationEmailStatus.SENT:
+        return notification_email
+
+    notification = notification_email.notification
+    attempted_at = timezone.now()
+    notification_email.attempt_count += 1
+    notification_email.last_attempted_at = attempted_at
+    try:
+        context = {
+            "recipient": notification.recipient,
+            "notification": notification,
+            "member": notification.cell_member,
+            "cell_group": notification.cell_group,
+        }
+        message = EmailMultiAlternatives(
+            subject=(
+                f"{notification.cell_member.name} is now "
+                f"{notification.status_transition.get_new_status_display()}"
+            ),
+            body=render_to_string(
+                "cellgroups/email/status_notification.txt",
+                context,
+            ),
+            from_email=settings.DEFAULT_FROM_EMAIL,
+            to=[notification_email.recipient_email],
+        )
+        message.attach_alternative(
+            render_to_string(
+                "cellgroups/email/status_notification.html",
+                context,
+            ),
+            "text/html",
+        )
+        sent_count = message.send(fail_silently=False)
+        if sent_count != 1:
+            raise RuntimeError("The email backend did not confirm delivery.")
+    except Exception as error:
+        notification_email.status = NotificationEmailStatus.FAILED
+        notification_email.last_error = str(error)[:2000]
+        notification_email.full_clean()
+        notification_email.save(
+            update_fields=(
+                "attempt_count",
+                "last_attempted_at",
+                "status",
+                "last_error",
+                "updated_at",
+            )
+        )
+        return notification_email
+
+    notification_email.status = NotificationEmailStatus.SENT
+    notification_email.last_error = ""
+    notification_email.sent_at = attempted_at
+    notification_email.full_clean()
+    notification_email.save(
+        update_fields=(
+            "attempt_count",
+            "last_attempted_at",
+            "status",
+            "last_error",
+            "sent_at",
+            "updated_at",
+        )
+    )
+    return notification_email
 
 
 def send_assignment_email(assignment_email_id):

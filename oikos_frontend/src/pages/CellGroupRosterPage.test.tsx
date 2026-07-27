@@ -74,6 +74,8 @@ function membership(id: number) {
     cell_group: group,
     started_at: "2026-07-20T10:00:00Z",
     retention_started_at: "2026-07-20T10:00:00Z",
+    is_retained: false,
+    retained_at: null,
   };
 }
 
@@ -218,11 +220,77 @@ describe("CellGroupRosterPage", () => {
     expect(screen.getByText(/Saturday at 5:00 PM/)).toBeInTheDocument();
     expect(screen.getByText("Capacity 20")).toBeInTheDocument();
     for (const status of ["Active", "At-Risk", "Critical", "Inactive"]) {
-      expect(screen.getByText(status)).toBeInTheDocument();
+      expect(screen.getAllByText(status).length).toBeGreaterThan(0);
     }
     expect(screen.getAllByText("First Timer")).toHaveLength(1);
     expect(screen.getByText("Integrated Member")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Reactivate" })).toBeInTheDocument();
+    const badgeExpectations = [
+      ["Existing Member", "Active", "bg-stone-100"],
+      ["New Visitor", "At-Risk", "bg-amber-100"],
+      ["Integrated Member", "Critical", "bg-red-100"],
+      ["Inactive Member", "Inactive", "bg-stone-200"],
+    ];
+    for (const [name, status, style] of badgeExpectations) {
+      const row = screen.getByText(name).closest("tr");
+      expect(row).not.toBeNull();
+      expect(within(row!).getByText(status)).toHaveClass(style);
+    }
+    expect(
+      screen.getByRole("link", { name: "Take attendance" }),
+    ).toHaveAttribute("href", "/attendance?cell_group=7");
+    const existingMemberRow = screen.getByText("Existing Member").closest("tr");
+    expect(existingMemberRow).not.toBeNull();
+    expect(
+      within(existingMemberRow!).getByRole("link", { name: "View care" }),
+    ).toHaveAttribute("href", "/members/11");
+  });
+
+  it("sorts by care priority and filters the roster by status", async () => {
+    const user = userEvent.setup();
+    renderPage();
+
+    const table = screen.getByRole("table");
+    const rows = within(table).getAllByRole("row").slice(1);
+    expect(rows.map((row) => within(row).getAllByRole("cell")[0].textContent))
+      .toEqual([
+        expect.stringContaining("Integrated Member"),
+        expect.stringContaining("New Visitor"),
+        expect.stringContaining("Existing Member"),
+        expect.stringContaining("Inactive Member"),
+      ]);
+    expect(
+      screen.getByText("Sorted by care priority, then alphabetically."),
+    ).toBeInTheDocument();
+
+    await user.click(
+      screen.getByRole("button", { name: "At-Risk 1" }),
+    );
+
+    expect(screen.getByText("New Visitor")).toBeInTheDocument();
+    expect(screen.queryByText("Existing Member")).not.toBeInTheDocument();
+    expect(screen.queryByText("Integrated Member")).not.toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "At-Risk 1" }),
+    ).toHaveAttribute("aria-pressed", "true");
+  });
+
+  it("shows a recoverable empty result for a status with no members", async () => {
+    const user = userEvent.setup();
+    mockedUseCellMembers.mockReturnValue(
+      queryResult([members[0]]) as unknown as ReturnType<
+        typeof useCellMembers
+      >,
+    );
+    renderPage();
+
+    await user.click(screen.getByRole("button", { name: "Critical 0" }));
+
+    expect(
+      screen.getByRole("heading", { name: "No Critical members" }),
+    ).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Show all members" }));
+    expect(screen.getByText("Existing Member")).toBeInTheDocument();
   });
 
   it("adds an existing member without leaving the roster", async () => {
@@ -255,7 +323,13 @@ describe("CellGroupRosterPage", () => {
   it("inactivates and reactivates members through the status mutation", async () => {
     const user = userEvent.setup();
     renderPage();
-    await user.click(screen.getAllByRole("button", { name: "Mark inactive" })[0]);
+    const existingMemberRow = screen.getByText("Existing Member").closest("tr");
+    expect(existingMemberRow).not.toBeNull();
+    await user.click(
+      within(existingMemberRow!).getByRole("button", {
+        name: "Mark inactive",
+      }),
+    );
 
     expect(statusMutate).toHaveBeenCalledWith(
       { memberId: 11, status: "inactive" },

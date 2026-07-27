@@ -4,6 +4,11 @@ import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { AppFrame } from "./AppFrame";
+import type { UserRole } from "../api/auth";
+import {
+  useMarkNotificationRead,
+  useNotifications,
+} from "../hooks/useNotifications";
 
 const mockedLogout = vi.hoisted(() => vi.fn());
 const mockedUseAuth = vi.hoisted(() => vi.fn());
@@ -11,6 +16,13 @@ const mockedUseAuth = vi.hoisted(() => vi.fn());
 vi.mock("../auth/AuthContext", () => ({
   useAuth: mockedUseAuth,
 }));
+vi.mock("../hooks/useNotifications", () => ({
+  useNotifications: vi.fn(),
+  useMarkNotificationRead: vi.fn(),
+}));
+
+const mockedUseNotifications = vi.mocked(useNotifications);
+const mockedUseMarkRead = vi.mocked(useMarkNotificationRead);
 
 describe("AppFrame", () => {
   beforeEach(() => {
@@ -26,6 +38,19 @@ describe("AppFrame", () => {
       },
       logout: mockedLogout,
     });
+    mockedUseNotifications.mockReturnValue({
+      data: { unread_count: 0, notifications: [] },
+      isPending: false,
+      isError: false,
+      isSuccess: true,
+      error: null,
+      refetch: vi.fn(),
+    } as unknown as ReturnType<typeof useNotifications>);
+    mockedUseMarkRead.mockReturnValue({
+      mutate: vi.fn(),
+      isPending: false,
+      variables: undefined,
+    } as unknown as ReturnType<typeof useMarkNotificationRead>);
   });
 
   it("logs out and sends the user to login", async () => {
@@ -119,4 +144,41 @@ describe("AppFrame", () => {
     await user.click(screen.getByRole("button", { name: "Close navigation" }));
     expect(openButton).toHaveAttribute("aria-expanded", "false");
   });
+
+  it.each([
+    "coordinator",
+    "area_leader",
+    "cell_leader",
+  ] satisfies UserRole[])(
+    "renders the user-scoped notification inbox trigger for a %s",
+    (role) => {
+      mockedUseAuth.mockReturnValue({
+        user: {
+          id: 2,
+          username: role,
+          email: `${role}@example.org`,
+          first_name: "",
+          last_name: "",
+          role,
+        },
+        logout: mockedLogout,
+      });
+      render(
+        <MemoryRouter initialEntries={["/dashboard"]}>
+          <Routes>
+            <Route element={<AppFrame />}>
+              <Route path="/dashboard" element={<h1>Dashboard</h1>} />
+            </Route>
+          </Routes>
+        </MemoryRouter>,
+      );
+
+      expect(
+        screen.getByRole("button", {
+          name: "Notifications, 0 unread",
+        }),
+      ).toBeInTheDocument();
+      expect(mockedUseNotifications).toHaveBeenCalled();
+    },
+  );
 });
