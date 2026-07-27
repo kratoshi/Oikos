@@ -51,7 +51,15 @@ export const routeAccess = {
   attendance: {
     roles: ["admin", "coordinator", "area_leader", "cell_leader"],
   },
-  reports: { roles: ["admin", "coordinator", "membership_lead", "area_leader"] },
+  reports: {
+    roles: [
+      "admin",
+      "coordinator",
+      "membership_lead",
+      "area_leader",
+      "cell_leader",
+    ],
+  },
   userInvitations: { roles: ["admin", "coordinator", "membership_lead"] },
   systemHealth: { roles: ["admin"] },
 } satisfies Record<string, RouteAccess>;

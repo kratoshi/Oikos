@@ -382,18 +382,18 @@ Companion checklist for [Oikos_MVP_Build_Plan.md](./Oikos_MVP_Build_Plan.md). Th
 
 ### Frontend
 
-- [ ] **Frontend 5.1 — Role-scoped dashboard**
-  - [ ] Implement at-a-glance summary cards at `/dashboard`.
-  - [ ] Default conversion to monthly, show percentage-point change from last month, and add the all-time toggle.
-  - [ ] Add role-authorized quick-action buttons to operational pages and `/reports`.
-  - [ ] Render the correct dashboard subset for all six roles, including basic pipeline metrics for Call Centre Members.
+- [x] **Frontend 5.1 — Role-scoped dashboard**
+  - [x] Implement at-a-glance summary cards at `/dashboard`.
+  - [x] Default conversion to monthly, show percentage-point change from last month, and add the all-time toggle.
+  - [x] Add role-authorized quick-action buttons to operational pages and `/reports`.
+  - [x] Render the correct dashboard subset for all six roles, including basic pipeline metrics for Call Centre Members.
 
-- [ ] **Frontend 5.2 — Detailed reports**
-  - [ ] Implement the detailed reporting workspace at `/reports`.
-  - [ ] Implement the six-stage funnel, status changes, cell comparison table, retention, and needs-attention list.
-  - [ ] Link needs-attention entries to the correct member profiles.
-  - [ ] Prevent Call Centre Members from seeing `/reports` navigation or opening the route.
-  - [ ] Cross-check displayed figures against pipelines, rosters, attendance, status history, and welfare data.
+- [x] **Frontend 5.2 — Detailed reports**
+  - [x] Implement the detailed reporting workspace at `/reports`.
+  - [x] Implement the six-stage funnel, status changes, cell comparison table, retention, and needs-attention list.
+  - [x] Link needs-attention entries to the correct member profiles.
+  - [x] Prevent Call Centre Members from seeing `/reports` navigation or opening the route.
+  - [x] Cross-check displayed figures against deterministic pipeline, roster, attendance, status-history, and welfare fixtures in automated tests.
 
 - [ ] **Phase 5 gate — Stakeholder/QA has manually cross-verified dashboard figures against underlying records.**
 

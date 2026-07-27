@@ -8,7 +8,6 @@ import { DashboardPage } from "./pages/DashboardPage";
 import { AcceptInvitePage } from "./pages/AcceptInvitePage";
 import { CellGroupsPage } from "./pages/CellGroupsPage";
 import { CellGroupRosterPage } from "./pages/CellGroupRosterPage";
-import { FeaturePlaceholderPage } from "./pages/FeaturePlaceholderPage";
 import { ForbiddenPage } from "./pages/ForbiddenPage";
 import { FirstTimerIntakePage } from "./pages/FirstTimerIntakePage";
 import { FollowUpPage } from "./pages/FollowUpPage";
@@ -17,6 +16,7 @@ import { InvitationManagementPage } from "./pages/InvitationManagementPage";
 import { LoginPage } from "./pages/LoginPage";
 import { AttendancePage } from "./pages/AttendancePage";
 import { MemberCarePage } from "./pages/MemberCarePage";
+import { ReportsPage } from "./pages/ReportsPage";
 
 export default function App() {
   return (
@@ -62,17 +62,7 @@ export default function App() {
             <Route path="/attendance" element={<AttendancePage />} />
           </Route>
           <Route element={<RoleRoute access={routeAccess.reports} />}>
-            <Route
-              path="/reports"
-              element={
-                <FeaturePlaceholderPage
-                  eyebrow="Ministry insight"
-                  title="Reports"
-                  description="Review retention, follow-up, attendance, and member-care indicators for your role."
-                  phase="Phase 5"
-                />
-              }
-            />
+            <Route path="/reports" element={<ReportsPage />} />
           </Route>
           <Route element={<RoleRoute access={routeAccess.userInvitations} />}>
             <Route path="/user-invitations" element={<InvitationManagementPage />} />

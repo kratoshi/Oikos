@@ -52,7 +52,10 @@ describe("role navigation", () => {
       "area_leader",
       ["Dashboard", "Follow-up", "Cell groups", "Attendance", "Reports"],
     ],
-    ["cell_leader", ["Dashboard", "Follow-up", "Cell groups", "Attendance"]],
+    [
+      "cell_leader",
+      ["Dashboard", "Follow-up", "Cell groups", "Attendance", "Reports"],
+    ],
   ] satisfies Array<[UserRole, string[]]>)
     ("shows only the %s navigation", (role, expectedLabels) => {
       expect(labelsFor(role)).toEqual(expectedLabels);
