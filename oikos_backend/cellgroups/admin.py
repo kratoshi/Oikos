@@ -4,6 +4,7 @@ from .models import (
     AssignmentEmail,
     AttendanceRecord,
     AttendanceSubmission,
+    CareCheckIn,
     CellGroup,
     CellMember,
     CellMembership,
@@ -147,6 +148,59 @@ class MemberStatusTransitionAdmin(admin.ModelAdmin):
         "changed_by",
         "changed_at",
     )
+
+    def has_add_permission(self, request):
+        return False
+
+    def has_change_permission(self, request, obj=None):
+        return False
+
+    def has_delete_permission(self, request, obj=None):
+        return False
+
+
+@admin.register(CareCheckIn)
+class CareCheckInAdmin(admin.ModelAdmin):
+    list_display = (
+        "member_name",
+        "cell_group_name",
+        "check_in_date",
+        "member_status_at_time",
+        "checked_in_by",
+        "deleted_at",
+    )
+    list_filter = (
+        "member_status_at_time",
+        "check_in_date",
+        "membership__cell_group",
+        "deleted_at",
+    )
+    search_fields = (
+        "membership__member__name",
+        "membership__member__phone",
+        "membership__cell_group__name",
+        "checked_in_by__username",
+        "notes",
+    )
+    autocomplete_fields = ("membership", "checked_in_by", "deleted_by")
+    readonly_fields = (
+        "member_status_at_time",
+        "created_at",
+        "updated_at",
+        "deleted_at",
+        "deleted_by",
+    )
+
+    @admin.display(description="Member", ordering="membership__member__name")
+    def member_name(self, obj):
+        return obj.membership.member
+
+    @admin.display(
+        description="Cell Group",
+        ordering="membership__cell_group__name",
+    )
+    def cell_group_name(self, obj):
+        return obj.membership.cell_group
 
     def has_add_permission(self, request):
         return False

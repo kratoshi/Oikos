@@ -21,6 +21,7 @@ from .models import (
     AssignmentEmailStatus,
     AttendanceRecord,
     AttendanceSubmission,
+    CareCheckIn,
     CellGroup,
     CellMember,
     CellMembership,
@@ -194,6 +195,218 @@ def recompute_member_status(*, member, attendance_submission):
         source=MemberStatusTransitionSource.ATTENDANCE,
         attendance_submission=attendance_submission,
     )
+
+
+@transaction.atomic
+def create_care_check_in(
+    *,
+    member,
+    checked_in_by,
+    check_in_date,
+    notes,
+):
+    member = CellMember.objects.select_for_update().get(pk=member.pk)
+    membership = (
+        CellMembership.objects.select_for_update()
+        .filter(member=member, ended_at__isnull=True)
+        .select_related("cell_group")
+        .first()
+    )
+    if membership is None:
+        raise ValidationError(
+            {"detail": "This member has no current Cell Membership."}
+        )
+    check_in = CareCheckIn(
+        membership=membership,
+        checked_in_by=checked_in_by,
+        check_in_date=check_in_date,
+        notes=_normalize_text(notes),
+        member_status_at_time=member.status,
+    )
+    check_in.full_clean()
+    check_in.save()
+    return check_in
+
+
+@transaction.atomic
+def update_care_check_in(
+    *,
+    check_in,
+    check_in_date=None,
+    notes=None,
+):
+    check_in = (
+        CareCheckIn.objects.select_for_update()
+        .select_related("membership__member", "membership__cell_group")
+        .get(pk=check_in.pk)
+    )
+    if check_in.deleted_at is not None:
+        raise ValidationError({"detail": "This care check-in has been deleted."})
+    if check_in_date is not None:
+        check_in.check_in_date = check_in_date
+    if notes is not None:
+        check_in.notes = _normalize_text(notes)
+    check_in.full_clean()
+    check_in.save(update_fields=("check_in_date", "notes", "updated_at"))
+    return check_in
+
+
+@transaction.atomic
+def soft_delete_care_check_in(*, check_in, deleted_by, deleted_at=None):
+    check_in = CareCheckIn.objects.select_for_update().get(pk=check_in.pk)
+    if check_in.deleted_at is not None:
+        return check_in
+    check_in.deleted_at = deleted_at or timezone.now()
+    check_in.deleted_by = deleted_by
+    check_in.full_clean()
+    check_in.save(update_fields=("deleted_at", "deleted_by", "updated_at"))
+    return check_in
+
+
+def _transition_effective_at(transition):
+    if transition.attendance_submission_id is not None:
+        return transition.attendance_submission.meeting_at
+    return transition.changed_at
+
+
+def first_timer_cell_activity(*, first_timer, user):
+    member = (
+        CellMember.objects.filter(first_timer=first_timer)
+        .select_related("first_timer")
+        .first()
+    )
+    if member is None:
+        raise ValidationError(
+            {"detail": "This first-timer has no linked Cell Member."}
+        )
+    current_membership = (
+        CellMembership.objects.filter(member=member, ended_at__isnull=True)
+        .select_related("cell_group__leader", "cell_group__area_leader")
+        .first()
+    )
+    is_membership_lead = user.role == UserRole.MEMBERSHIP_LEAD
+    attendance_queryset = (
+        AttendanceRecord.objects.filter(membership__member=member)
+        .select_related(
+            "submission__cell_group__leader",
+            "submission__cell_group__area_leader",
+            "membership__cell_group",
+        )
+        .order_by("submission__meeting_at", "submission_id", "id")
+    )
+    transitions = list(
+        MemberStatusTransition.objects.filter(member=member)
+        .select_related(
+            "attendance_submission__cell_group__leader",
+            "attendance_submission__cell_group__area_leader",
+            "changed_by",
+        )
+        .order_by("changed_at", "id")
+    )
+    check_ins = (
+        CareCheckIn.objects.filter(
+            membership__member=member,
+            deleted_at__isnull=True,
+        )
+        .select_related(
+            "membership__cell_group__leader",
+            "membership__cell_group__area_leader",
+            "checked_in_by",
+        )
+        .order_by("check_in_date", "created_at", "id")
+    )
+
+    if not is_membership_lead:
+        return {
+            "first_timer": first_timer,
+            "member": member,
+            "current_membership": current_membership,
+            "current_status": member.status,
+            "limited_to_first_four_meetings": False,
+            "window_closed": False,
+            "attendance_records": list(attendance_queryset),
+            "status_transitions": transitions,
+            "care_check_ins": list(check_ins),
+        }
+
+    if current_membership is None:
+        return {
+            "first_timer": first_timer,
+            "member": member,
+            "current_membership": None,
+            "current_status": None,
+            "limited_to_first_four_meetings": True,
+            "window_closed": False,
+            "attendance_records": [],
+            "status_transitions": [],
+            "care_check_ins": [],
+        }
+
+    visible_attendance = list(
+        attendance_queryset.filter(membership=current_membership)[:4]
+    )
+    window_closed = len(visible_attendance) == 4
+    cutoff_at = (
+        visible_attendance[-1].submission.meeting_at
+        if window_closed
+        else timezone.now()
+    )
+    visible_submission_ids = {
+        record.submission_id for record in visible_attendance
+    }
+    visible_transitions = [
+        transition
+        for transition in transitions
+        if (
+            (
+                transition.attendance_submission_id
+                in visible_submission_ids
+            )
+            or (
+                transition.attendance_submission_id is None
+                and current_membership.started_at
+                <= transition.changed_at
+                <= cutoff_at
+            )
+        )
+    ]
+    assignment_start_date = timezone.localtime(
+        current_membership.started_at
+    ).date()
+    cutoff_date = timezone.localtime(cutoff_at).date()
+    visible_check_ins = list(
+        check_ins.filter(
+            membership=current_membership,
+            check_in_date__gte=assignment_start_date,
+            check_in_date__lte=cutoff_date,
+        )
+    )
+
+    status_as_of_cutoff = CellMemberStatus.ACTIVE
+    if transitions:
+        ordered_by_effective_time = sorted(
+            transitions,
+            key=lambda transition: (
+                _transition_effective_at(transition),
+                transition.pk,
+            ),
+        )
+        status_as_of_cutoff = ordered_by_effective_time[0].old_status
+        for transition in ordered_by_effective_time:
+            if _transition_effective_at(transition) <= cutoff_at:
+                status_as_of_cutoff = transition.new_status
+
+    return {
+        "first_timer": first_timer,
+        "member": member,
+        "current_membership": current_membership,
+        "current_status": status_as_of_cutoff,
+        "limited_to_first_four_meetings": True,
+        "window_closed": window_closed,
+        "attendance_records": visible_attendance,
+        "status_transitions": visible_transitions,
+        "care_check_ins": visible_check_ins,
+    }
 
 
 def attendance_snapshot(*, cell_group, meeting_date, now=None):

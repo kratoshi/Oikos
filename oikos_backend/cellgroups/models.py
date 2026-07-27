@@ -546,6 +546,95 @@ class MemberStatusTransition(models.Model):
         )
 
 
+class CareCheckIn(models.Model):
+    membership = models.ForeignKey(
+        CellMembership,
+        on_delete=models.PROTECT,
+        related_name="care_check_ins",
+    )
+    checked_in_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.PROTECT,
+        related_name="created_care_check_ins",
+    )
+    check_in_date = models.DateField(default=timezone.localdate)
+    notes = models.TextField()
+    member_status_at_time = models.CharField(
+        max_length=16,
+        choices=CellMemberStatus.choices,
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+    deleted_at = models.DateTimeField(null=True, blank=True)
+    deleted_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        null=True,
+        blank=True,
+        on_delete=models.PROTECT,
+        related_name="deleted_care_check_ins",
+    )
+
+    class Meta:
+        ordering = ("check_in_date", "created_at", "id")
+        constraints = [
+            models.CheckConstraint(
+                condition=models.Q(
+                    member_status_at_time__in=CellMemberStatus.values
+                ),
+                name="care_checkin_status_valid",
+            ),
+            models.CheckConstraint(
+                condition=(
+                    models.Q(deleted_at__isnull=True, deleted_by__isnull=True)
+                    | models.Q(
+                        deleted_at__isnull=False,
+                        deleted_by__isnull=False,
+                    )
+                ),
+                name="care_checkin_deletion_context_match",
+            ),
+        ]
+        indexes = [
+            models.Index(fields=("membership", "check_in_date")),
+            models.Index(fields=("deleted_at", "check_in_date")),
+        ]
+
+    def clean(self):
+        super().clean()
+        if isinstance(self.notes, str):
+            self.notes = self.notes.strip()
+        errors = {}
+        if not self.notes:
+            errors["notes"] = "Check-in notes cannot be blank."
+        if self.check_in_date and self.check_in_date > timezone.localdate():
+            errors["check_in_date"] = "Check-in date cannot be in the future."
+        if self.membership_id and self.check_in_date:
+            membership_start_date = timezone.localtime(
+                self.membership.started_at
+            ).date()
+            if self.check_in_date < membership_start_date:
+                errors["check_in_date"] = (
+                    "Check-in date cannot be before this Cell Membership began."
+                )
+        if (self.deleted_at is None) != (self.deleted_by_id is None):
+            errors["deleted_at"] = (
+                "Deletion time and deleting Admin must be recorded together."
+            )
+        if errors:
+            raise ValidationError(errors)
+
+    @property
+    def member(self):
+        return self.membership.member
+
+    @property
+    def is_deleted(self):
+        return self.deleted_at is not None
+
+    def __str__(self) -> str:
+        return f"{self.member} — {self.check_in_date}"
+
+
 class AssignmentEmailStatus(models.TextChoices):
     PENDING = "pending", "Pending"
     SENT = "sent", "Sent"

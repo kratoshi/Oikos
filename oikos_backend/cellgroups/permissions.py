@@ -3,8 +3,11 @@ from rest_framework.permissions import BasePermission
 from .access import (
     can_assign_area_leader,
     can_assign_cell_leader,
+    can_access_member_care,
     can_bulk_transfer,
     can_create_cell_group,
+    can_delete_care_check_in,
+    can_edit_care_check_in,
     can_manage_attendance,
     can_manage_roster,
     can_view_first_timer_cell_activity,
@@ -53,6 +56,31 @@ class CanViewFirstTimerCellActivity(BasePermission):
 
     def has_object_permission(self, request, view, first_timer):
         return can_view_first_timer_cell_activity(request.user, first_timer)
+
+
+class CanAccessMemberCare(BasePermission):
+    message = "You do not have permission to access this member's care history."
+
+    def has_permission(self, request, view):
+        user = request.user
+        return bool(user and user.is_authenticated and user.is_active)
+
+    def has_object_permission(self, request, view, member):
+        return can_access_member_care(request.user, member)
+
+
+class CanEditCareCheckIn(BasePermission):
+    message = "Only the scoped check-in creator may edit this check-in."
+
+    def has_object_permission(self, request, view, check_in):
+        return can_edit_care_check_in(request.user, check_in)
+
+
+class CanDeleteCareCheckIn(BasePermission):
+    message = "Only an Admin may delete a care check-in."
+
+    def has_permission(self, request, view):
+        return can_delete_care_check_in(request.user)
 
 
 class CanBulkTransferMembers(CanViewCellRoster):

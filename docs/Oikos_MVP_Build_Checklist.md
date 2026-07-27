@@ -297,13 +297,13 @@ Companion checklist for [Oikos_MVP_Build_Plan.md](./Oikos_MVP_Build_Plan.md). Th
   - [x] Preserve the person-level absence streak across cell transfers.
   - [x] Record every automated and manual status transition in order with its source and actor/submission context.
 
-- [ ] **Backend 4.3 — Welfare check-in model and API**
-  - [ ] Implement transfer-aware `CareCheckIn`, creation, chronological history, creator-only scoped editing, and Admin-only auditable soft deletion.
-  - [ ] Reject future check-in dates.
-  - [ ] Snapshot member status when each check-in is logged.
-  - [ ] Enforce cell-scoped read/write permissions.
-  - [ ] Implement read-only first-timer cell activity access.
-  - [ ] Cap Membership Lead activity data at the first four submitted post-assignment meetings without exposing the wider roster.
+- [x] **Backend 4.3 — Welfare check-in model and API**
+  - [x] Implement transfer-aware `CareCheckIn`, creation, chronological history, creator-only scoped editing, and Admin-only auditable soft deletion.
+  - [x] Reject future check-in dates.
+  - [x] Snapshot member status when each check-in is logged.
+  - [x] Enforce cell-scoped read/write permissions.
+  - [x] Implement read-only first-timer cell activity access.
+  - [x] Cap Membership Lead activity data and its reported status at the first four submitted post-assignment meetings without exposing the wider roster.
 
 - [ ] **Backend 4.4 — Status-change alerts**
   - [ ] Implement notifications, unread state, and mark-as-read behavior.

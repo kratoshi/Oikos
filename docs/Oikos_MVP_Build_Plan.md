@@ -488,8 +488,9 @@ This is the core value proposition of Oikos — build it carefully.
 - `CareCheckIn` model: FK to the applicable `CellMembership`, `checked_in_by` (FK to User), check_in_date, notes (text), `member_status_at_time` (snapshot of the member's status when the check-in was logged), plus auditable soft-deletion metadata
 - `POST /api/cellmembers/{id}/checkins/` — log a check-in (Coordinator/Admin, the assigned Cell Leader, or the Area Leader supervising that member's cell)
 - `GET /api/cellmembers/{id}/checkins/` — check-in history for that member
+- `PATCH /api/cellmembers/{id}/checkins/{check_in_id}/` — edit a check-in; `DELETE` on the same endpoint performs an Admin-only auditable soft deletion
 - Check-in dates cannot be in the future. A check-in may be edited only by its creator while the member remains in that user's current cell scope. New leaders may read earlier history but cannot alter it; previous leaders lose read/edit access after transfer. Only Admins may soft-delete a check-in.
-- `GET /api/firsttimers/{id}/cell-activity/` — read-only attendance, status, and welfare check-in activity for the linked CellMember. Admin/Coordinator and the relevant Cell/Area Leader may access it within their normal scope; the Membership Lead response is capped at the first four submitted post-assignment meetings and never exposes later cell activity.
+- `GET /api/firsttimers/{reference}/cell-activity/` — read-only attendance, status, and welfare check-in activity for the linked CellMember. Admin/Coordinator and the relevant Cell/Area Leader may access it within their normal scope; the Membership Lead response is capped at the first four submitted post-assignment meetings, reports status as of that boundary, and never exposes later cell activity.
 - Enforce the Membership Lead's four-submitted-meeting window in the endpoint queryset/serializer after object permission succeeds; permission alone must never be treated as response filtering
 
 **Acceptance criteria:**
