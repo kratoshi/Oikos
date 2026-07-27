@@ -1,6 +1,6 @@
 import { fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { MemoryRouter, Route, Routes } from "react-router-dom";
+import { Link, MemoryRouter, Route, Routes } from "react-router-dom";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import type {
@@ -268,6 +268,37 @@ describe("NotificationMenu", () => {
 
     await user.click(trigger);
     fireEvent.mouseDown(document.body);
+    expect(
+      screen.queryByRole("region", { name: "Notifications" }),
+    ).not.toBeInTheDocument();
+  });
+
+  it("closes when the application route changes", async () => {
+    const user = userEvent.setup();
+    render(
+      <MemoryRouter initialEntries={["/dashboard"]}>
+        <NotificationMenu />
+        <Routes>
+          <Route
+            path="/dashboard"
+            element={<Link to="/other">Open another page</Link>}
+          />
+          <Route path="/other" element={<h1>Other page</h1>} />
+        </Routes>
+      </MemoryRouter>,
+    );
+    await user.click(
+      screen.getByRole("button", { name: "Notifications, 1 unread" }),
+    );
+    expect(
+      screen.getByRole("region", { name: "Notifications" }),
+    ).toBeInTheDocument();
+
+    await user.click(screen.getByRole("link", { name: "Open another page" }));
+
+    expect(
+      screen.getByRole("heading", { name: "Other page" }),
+    ).toBeInTheDocument();
     expect(
       screen.queryByRole("region", { name: "Notifications" }),
     ).not.toBeInTheDocument();

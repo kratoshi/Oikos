@@ -43,6 +43,12 @@ const group = {
   capacity: null,
 };
 
+const formerGroup = {
+  ...group,
+  id: 8,
+  name: "Hope Cell",
+};
+
 const activity: MemberActivity = {
   member: {
     id: 11,
@@ -65,7 +71,7 @@ const activity: MemberActivity = {
     {
       id: 31,
       membership_id: 21,
-      cell_group: group,
+      cell_group: formerGroup,
       meeting_date: "2026-07-20",
       meeting_at: "2026-07-20T17:00:00Z",
       present: false,
@@ -176,6 +182,11 @@ describe("MemberCarePage", () => {
     expect(
       within(timeline).getByText("Called and prayed together."),
     ).toBeInTheDocument();
+    expect(within(timeline).getByText(/Hope Cell/)).toBeInTheDocument();
+    const timelineItems = within(timeline).getAllByRole("listitem");
+    expect(timelineItems[0]).toHaveTextContent("Welfare check-in");
+    expect(timelineItems[1]).toHaveTextContent("Status change");
+    expect(timelineItems[2]).toHaveTextContent("Attendance");
     expect(screen.getByText(/Earlier Cell Group activity remains visible/))
       .toBeInTheDocument();
   });
