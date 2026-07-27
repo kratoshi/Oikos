@@ -350,13 +350,17 @@ Companion checklist for [Oikos_MVP_Build_Plan.md](./Oikos_MVP_Build_Plan.md). Th
   - [x] Show Membership Leads a read-only timeline capped at the first four post-assignment meetings with a clear cell-ministry handoff message.
   - [x] Cover API contracts, query-cache synchronization, combined activity, role/capability actions, mutations, routes, roster navigation, and capped first-timer visibility with frontend tests.
 
-- [ ] **Frontend 4.4 — Notification inbox**
-  - [ ] Implement the notification icon and accurate unread count.
-  - [ ] Display only notifications belonging to the current user.
-  - [ ] Navigate to the relevant member and mark the notification as read.
-  - [ ] Verify behavior for Coordinator, Area Leader, and Cell Leader roles.
+- [x] **Frontend 4.4 — Notification inbox**
+  - [x] Implement a responsive header notification icon and accurate unread badge with a `99+` visual cap.
+  - [x] Display the current user's newest-first API inbox with distinct At-Risk/Critical and read/unread states.
+  - [x] Add loading, empty, retryable error, Escape, outside-click, and route-change behavior.
+  - [x] Refresh on focus, poll every 60 seconds, and refresh after attendance submission.
+  - [x] Optimistically mark a notification read with rollback on failure.
+  - [x] Navigate to the relevant member-care profile after read-request settlement, including when that request fails.
+  - [x] Verify behavior for Coordinator, Area Leader, and Cell Leader roles.
+  - [x] Cover notification API contracts, polling, optimistic success/rollback, badge counts, inbox states, interactions, role rendering, and member navigation with frontend tests.
 
-- [ ] **Phase 4 gate — Three submitted absences trigger At-Risk, notify each unique leader once (including dual-leadership deduplication), and support a recorded welfare check-in.**
+- [x] **Phase 4 gate — Three submitted absences trigger At-Risk, notify each unique leader once (including dual-leadership deduplication), navigate the alert to the scoped member-care profile, and support a recorded welfare check-in visible in the combined timeline.**
 
 ---
 

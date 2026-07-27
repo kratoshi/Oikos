@@ -3,6 +3,7 @@ import { NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
 
 import { useAuth } from "../auth/AuthContext";
 import { navigationFor, ROLE_LABELS } from "../auth/roleAccess";
+import { NotificationMenu } from "./NotificationMenu";
 
 const sections = ["Workspace", "Administration", "System"] as const;
 
@@ -144,8 +145,11 @@ export function AppFrame() {
                 <p className="text-sm font-bold text-stone-800">{ROLE_LABELS[user.role]}</p>
               </div>
             </div>
-            <div className="grid size-9 place-items-center rounded-xl bg-emerald-100 text-xs font-bold text-emerald-900 md:hidden">
-              {initials(user.first_name, user.last_name, user.username)}
+            <div className="flex items-center gap-2">
+              <NotificationMenu />
+              <div className="grid size-9 place-items-center rounded-xl bg-emerald-100 text-xs font-bold text-emerald-900 md:hidden">
+                {initials(user.first_name, user.last_name, user.username)}
+              </div>
             </div>
           </div>
         </header>

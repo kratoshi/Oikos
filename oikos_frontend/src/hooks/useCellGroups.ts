@@ -101,6 +101,9 @@ export function useSubmitCellGroupAttendance(cellGroupId: number) {
       void queryClient.invalidateQueries({
         queryKey: cellGroupKeys.roster(cellGroupId),
       });
+      void queryClient.invalidateQueries({
+        queryKey: ["notifications"],
+      });
     },
   });
 }

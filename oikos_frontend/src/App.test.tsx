@@ -23,6 +23,10 @@ import {
   useMemberActivity,
   useUpdateCareCheckIn,
 } from "./hooks/useMemberCare";
+import {
+  useMarkNotificationRead,
+  useNotifications,
+} from "./hooks/useNotifications";
 
 const mockedUseAuth = vi.hoisted(() => vi.fn());
 
@@ -60,6 +64,10 @@ vi.mock("./hooks/useMemberCare", () => ({
   useDeleteCareCheckIn: vi.fn(),
   useFirstTimerCellActivity: vi.fn(),
 }));
+vi.mock("./hooks/useNotifications", () => ({
+  useNotifications: vi.fn(),
+  useMarkNotificationRead: vi.fn(),
+}));
 
 const mockedUseHealth = vi.mocked(useHealth);
 const mockedUseFirstTimers = vi.mocked(useFirstTimers);
@@ -75,6 +83,8 @@ const mockedUseMemberActivity = vi.mocked(useMemberActivity);
 const mockedUseCreateCheckIn = vi.mocked(useCreateCareCheckIn);
 const mockedUseUpdateCheckIn = vi.mocked(useUpdateCareCheckIn);
 const mockedUseDeleteCheckIn = vi.mocked(useDeleteCareCheckIn);
+const mockedUseNotifications = vi.mocked(useNotifications);
+const mockedUseMarkNotificationRead = vi.mocked(useMarkNotificationRead);
 
 function healthResult(
   overrides: Record<string, unknown> = {},
@@ -241,6 +251,19 @@ describe("application routes", () => {
         isPending: false,
       } as never);
     }
+    mockedUseNotifications.mockReturnValue({
+      data: { unread_count: 0, notifications: [] },
+      isPending: false,
+      isError: false,
+      isSuccess: true,
+      error: null,
+      refetch: vi.fn(),
+    } as unknown as ReturnType<typeof useNotifications>);
+    mockedUseMarkNotificationRead.mockReturnValue({
+      mutate: vi.fn(),
+      isPending: false,
+      variables: undefined,
+    } as unknown as ReturnType<typeof useMarkNotificationRead>);
     authenticateAs("admin");
   });
 

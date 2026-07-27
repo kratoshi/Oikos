@@ -265,6 +265,11 @@ describe("Cell integration query hooks", () => {
       ],
     } satisfies AttendanceSnapshot;
     client.setQueryData(cellGroupKeys.roster(7), [member]);
+    const notificationKey = ["notifications", "inbox"];
+    client.setQueryData(notificationKey, {
+      unread_count: 0,
+      notifications: [],
+    });
     mockedSubmitAttendance.mockResolvedValue(snapshot);
     const { result } = renderHook(() => useSubmitCellGroupAttendance(7), {
       wrapper: wrapper(client),
@@ -286,6 +291,7 @@ describe("Cell integration query hooks", () => {
     expect(client.getQueryState(cellGroupKeys.roster(7))?.isInvalidated).toBe(
       true,
     );
+    expect(client.getQueryState(notificationKey)?.isInvalidated).toBe(true);
   });
 
   it("invalidates pipeline and Cell Group data after assignment and transfer", async () => {

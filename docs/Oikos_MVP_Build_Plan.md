@@ -571,15 +571,17 @@ This is the core value proposition of Oikos — build it carefully.
 
 ### Frontend chunk 4.4 — Notification inbox
 **Work:**
-- Header notification icon with unread count badge
-- Dropdown/list of notifications; clicking one navigates to the relevant member's profile and marks it read
+- Shared responsive header notification icon with the API's current-user unread count, visually capped at `99+`
+- Newest-first dropdown/list with distinct At-Risk/Critical and read/unread treatments plus loading, empty, retryable error, Escape, outside-click, and route-change behavior
+- Refresh the inbox on focus, every 60 seconds, and immediately after an attendance submission may generate a status alert
+- Clicking a notification optimistically marks it read, rolls the count back on failure, and navigates to the stable member-care profile after request settlement even when marking fails
 
 **Acceptance criteria:**
 - Unread count matches actual unread notifications for the logged-in user
 - Coordinator, Area Leader, and Cell Leader each see only notifications relevant to them (verified per role)
 - Clicking a notification navigates correctly and updates the unread count
 
-**Gate:** ✅ Phase 4 complete once the full loop is verified end-to-end: 3 consecutive absences → member flips to At-Risk → each unique Cell Leader, Area Leader, and Coordinator recipient receives one alert → leader logs a check-in → confirmed visible in the Phase 5 report. The dual Cell/Area Leader case must prove notification deduplication.
+**Gate:** ✅ Phase 4 complete once the full loop is verified end-to-end: 3 consecutive absences → member flips to At-Risk → each unique Cell Leader, Area Leader, and Coordinator recipient receives one alert → alert navigates to the scoped member-care profile → leader logs a check-in → check-in is confirmed in the combined activity timeline. The dual Cell/Area Leader case must prove notification deduplication. Phase 5 separately verifies that the same care data is represented in aggregate reporting.
 
 ---
 
