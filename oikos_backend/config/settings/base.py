@@ -43,6 +43,7 @@ INSTALLED_APPS = [
     "firsttimers",
     "cellgroups",
     "followup",
+    "reports",
     "core",
 ]
 

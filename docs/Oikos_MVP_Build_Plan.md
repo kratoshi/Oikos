@@ -590,18 +590,34 @@ This is the core value proposition of Oikos — build it carefully.
 ### Backend chunk 5.1 — Aggregate reporting endpoints
 **Work:**
 - `GET /api/reports/summary/` — a single aggregating endpoint (not many small ones — the dashboard needs one fast call) returning:
-  - First-timers this month, conversion funnel counts per pipeline stage, overdue follow-ups (`New`/`Contacted` for at least 7 full days, measured from `stage_changed_at`)
-  - Per-cell weekly attendance rate + trailing 4-week average
+  - First-timers this month and the previous month, all-time conversion funnel counts per pipeline stage, and overdue follow-ups (`New`/`Contacted` for at least 7 full days, measured from `stage_changed_at`)
+  - Monthly conversion (`Integrated` / first-timers received in the month), the previous month's conversion, the percentage-point change from the previous month, and an all-time conversion result
+  - Per-cell weekly attendance rate plus a trailing four-week weighted attendance rate
   - At-Risk and Critical member counts, both church-wide and broken down per cell
   - Members who changed status this week (newly At-Risk, newly Critical, recovered to Active)
   - Welfare check-in completion rate — % of currently At-Risk/Critical members who've had a check-in logged in the last 2 weeks (this surfaces leaders who need support, not just members who do)
   - First-timer-specific retention — the percentage of assigned first-timers whose current assignment has a persisted `retained_at` milestone after reaching at least 50% attendance in a rolling four-consecutive-meeting window; reassignment starts a fresh unretained epoch
-- **Role-scoped results, same endpoint:** Coordinator/Admin get church-wide figures; Area Leader gets figures scoped to only their assigned cells; Membership Lead gets the first-timer/follow-up metrics only (no cell-level aggregate attendance/status data). Membership Leads can still open a specific first-timer's read-only cell activity, capped at that person's first four submitted post-assignment meetings. Scope is enforced server-side based on the requesting user's role, not left to the frontend to filter.
+- The endpoint uses fixed reporting periods in `Africa/Lagos`:
+  - The current week is Monday through Sunday, with future dates excluded
+  - Weekly and trailing-four-week attendance include every submitted regular, special, or makeup meeting; their rates are weighted from total present records / total attendance records, not averaged from meeting percentages
+  - The welfare window is the 14 calendar days ending on the report date, inclusive
+  - Rates expose numerator, denominator, and a one-decimal percentage; zero denominators return `null` percentages instead of implying `0%`
+- Inactive members remain part of roster and attendance totals. Retention includes every currently assigned first-timer-source membership, including Integrated and Inactive people, and excludes unassigned first-timers.
+- Recent welfare care follows the member across transfers: a qualifying non-deleted check-in on a historical membership counts for the currently At-Risk/Critical member. The needs-attention list puts Critical members before At-Risk members and the longest-uncared-for people first.
+- Weekly status changes are transition events rather than current-status guesses. Recovery means an At-Risk/Critical → Active transition, not an Inactive → Active reactivation. A transition is attributed to the member's current cell so responsibility follows transfers.
+- **Role-scoped results, same endpoint:**
+  - Admin and Coordinator receive church-wide first-timer and Cell Ministry figures
+  - Area Leaders receive the same figures scoped to cells they supervise
+  - Cell Leaders receive the same figures scoped to every cell they lead
+  - Membership Leads receive church-wide first-timer/follow-up conversion and retention figures only, without Cell Ministry aggregates
+  - Call Centre Members receive only the basic church-wide pipeline counts needed by their dashboard: this/previous-month totals, the six-stage funnel, and overdue follow-ups. They receive no conversion, retention, attendance, welfare, status, or cell comparison reporting
+- Sections a role cannot access are omitted from the API response rather than returned as empty placeholders. Scope is enforced server-side, never by frontend filtering. Membership Leads can still open a specific first-timer's separately permissioned read-only cell activity capped at that person's first four submitted post-assignment meetings.
 
 **Acceptance criteria:**
 - Endpoint returns correct figures verified against seeded test data covering every metric above
-- An Area Leader's response never includes data from cells they aren't assigned to (permission-tested, not just UI-hidden)
+- Area Leader and Cell Leader responses never include data from cells outside their respective scopes (permission-tested, not just UI-hidden)
 - A Membership Lead's summary response never includes cell-level aggregate attendance/status figures; person-level activity is exposed only through the separately permissioned first-timer detail flow and is capped at the first four submitted post-assignment meetings
+- A Call Centre Member receives basic pipeline dashboard counts but no broader reporting sections or access to the detailed `/reports` page
 - Retention reporting tests consume the persisted assignment milestone and cover the rolling threshold exactly: retained once any four consecutive meetings contain at least two presences, not retained before a qualifying window exists, permanently retained once achieved, and a fresh state after reassignment
 - Response time acceptable for expected data volume (a few thousand records) — no N+1 query issues (verify with Django Debug Toolbar or `assertNumQueries` in tests)
 
@@ -609,17 +625,30 @@ This is the core value proposition of Oikos — build it carefully.
 
 ### Frontend chunk 5.1 — Dashboard page
 **Work:**
-- Summary cards: total first-timers, conversion rate, overdue follow-ups, At-Risk/Critical counts
-- Simple funnel visualization across the six pipeline stages
-- Cell-by-cell comparison table (attendance rate, At-Risk/Critical counts, check-in completion rate per cell)
-- "Needs attention" list — At-Risk/Critical members with no recent check-in — linking directly into their profile (Phase 4 chunk 4.3)
-- Dashboard renders conditionally by role: Coordinator/Admin see everything church-wide; Area Leader sees the same layout pre-filtered to their assigned cells; Membership Lead sees only the first-timer/follow-up funnel, 7-day overdue-follow-up, and retention sections (no aggregate cell/attendance widgets)
+- Build `/dashboard` as the role-specific at-a-glance home page.
+- Summary cards expose the most useful permitted metrics for the signed-in role, including total first-timers, conversion, overdue follow-ups, attendance, and At-Risk/Critical counts where authorized.
+- Conversion defaults to the current month, shows its percentage-point change from the previous month, and provides an all-time toggle.
+- Add role-appropriate quick-action buttons that lead into the first-timer pipeline, Cell Groups, attendance, member care, invitations, or reports pages the user may access.
+- Render conditionally by role:
+  - Admin/Coordinator — church-wide first-timer and Cell Ministry overview
+  - Area Leader — the same overview for supervised cells
+  - Cell Leader — the same overview for every led cell
+  - Membership Lead — first-timer/follow-up conversion and retention only
+  - Call Centre Member — basic pipeline volume, funnel, and overdue-follow-up metrics only
+
+### Frontend chunk 5.2 — Detailed reports page
+**Work:**
+- Build the detailed reporting workspace at `/reports`.
+- Render the six-stage funnel, cell-by-cell comparison table (weekly/trailing attendance, At-Risk/Critical counts, and welfare completion), weekly status changes, retention, and the needs-attention list according to the server-provided scope.
+- Link needs-attention entries directly to their member-care profiles.
+- Do not expose `/reports` navigation or route access to Call Centre Members.
 
 **Acceptance criteria:**
-- Numbers on dashboard match what's independently verifiable in the pipeline board and cell rosters
+- Numbers on `/dashboard` and `/reports` match what's independently verifiable in the pipeline board, cell rosters, attendance submissions, status history, and welfare history
 - Clicking a "needs attention" entry navigates to the correct member profile
 - Cell-by-cell table figures match each cell's own roster/attendance data when spot-checked
-- Each role sees the correct subset of dashboard sections — verified by logging in as each of the six roles; Call Centre Members do not receive reporting access
+- Each role sees the correct subset of dashboard sections — verified by logging in as each of the six roles
+- Call Centre Members see their permitted pipeline dashboard cards but cannot navigate to or open `/reports`
 
 **Gate:** ✅ Phase 5 complete once dashboard figures are cross-verified against underlying data manually by QA/stakeholder — this is the page leadership will actually look at, so it needs to be trustworthy, not just functional.
 

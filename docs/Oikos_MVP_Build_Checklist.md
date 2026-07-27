@@ -368,22 +368,32 @@ Companion checklist for [Oikos_MVP_Build_Plan.md](./Oikos_MVP_Build_Plan.md). Th
 
 ### Backend
 
-- [ ] **Backend 5.1 — Aggregate reporting endpoint**
-  - [ ] Implement the single summary endpoint and all defined metrics.
-  - [ ] Calculate overdue follow-ups using the 7-day rule.
-  - [ ] Calculate attendance, status, status-transition, and check-in metrics.
-  - [ ] Aggregate first-timer retention from the persisted rolling 50%-of-four-meetings milestone on the current assignment epoch.
-  - [ ] Enforce Coordinator/Admin, Area Leader, and Membership Lead response scopes server-side.
-  - [ ] Verify figures against seeded data and eliminate N+1 queries.
+- [x] **Backend 5.1 — Aggregate reporting endpoint**
+  - [x] Implement `GET /api/reports/summary/` as the single dashboard/report aggregate call.
+  - [x] Return current/previous-month first-timer totals, the all-time six-stage funnel, and overdue follow-ups using the 7-full-day rule.
+  - [x] Return monthly and all-time conversion with numerator/denominator/one-decimal rates and percentage-point change from the previous month.
+  - [x] Calculate Monday–Sunday weekly and weighted trailing-four-week attendance across all submitted meetings, including special/makeup dates and Inactive roster members.
+  - [x] Calculate current At-Risk/Critical counts, weekly transition events, welfare completion, per-cell comparisons, and the ordered needs-attention list.
+  - [x] Count non-deleted recent welfare records across historical memberships while attributing current care responsibility to the member's current cell.
+  - [x] Aggregate first-timer retention from `retained_at` on only the current assignment epoch, including currently assigned Integrated/Inactive first-timer members and excluding unassigned first-timers.
+  - [x] Enforce Admin/Coordinator church scope, Area Leader supervised-cell scope, Cell Leader led-cell scope, Membership Lead first-timer-only scope, and Call Centre Member basic-pipeline-only scope server-side.
+  - [x] Omit unauthorized response sections and reject unsupported summary filters.
+  - [x] Verify exact figures, boundary behavior, scope isolation, and constant query count against deterministic seeded tests.
 
 ### Frontend
 
-- [ ] **Frontend 5.1 — Reporting dashboard**
-  - [ ] Implement summary cards and the six-stage funnel.
-  - [ ] Implement the cell comparison table and needs-attention list.
+- [ ] **Frontend 5.1 — Role-scoped dashboard**
+  - [ ] Implement at-a-glance summary cards at `/dashboard`.
+  - [ ] Default conversion to monthly, show percentage-point change from last month, and add the all-time toggle.
+  - [ ] Add role-authorized quick-action buttons to operational pages and `/reports`.
+  - [ ] Render the correct dashboard subset for all six roles, including basic pipeline metrics for Call Centre Members.
+
+- [ ] **Frontend 5.2 — Detailed reports**
+  - [ ] Implement the detailed reporting workspace at `/reports`.
+  - [ ] Implement the six-stage funnel, status changes, cell comparison table, retention, and needs-attention list.
   - [ ] Link needs-attention entries to the correct member profiles.
-  - [ ] Render the correct dashboard subset for every role.
-  - [ ] Cross-check displayed figures against pipelines, rosters, and attendance data.
+  - [ ] Prevent Call Centre Members from seeing `/reports` navigation or opening the route.
+  - [ ] Cross-check displayed figures against pipelines, rosters, attendance, status history, and welfare data.
 
 - [ ] **Phase 5 gate — Stakeholder/QA has manually cross-verified dashboard figures against underlying records.**
 
