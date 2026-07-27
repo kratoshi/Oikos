@@ -305,13 +305,13 @@ Companion checklist for [Oikos_MVP_Build_Plan.md](./Oikos_MVP_Build_Plan.md). Th
   - [x] Implement read-only first-timer cell activity access.
   - [x] Cap Membership Lead activity data and its reported status at the first four submitted post-assignment meetings without exposing the wider roster.
 
-- [ ] **Backend 4.4 — Status-change alerts**
-  - [ ] Implement notifications, unread state, and mark-as-read behavior.
-  - [ ] Generate in-app and email alerts only on transitions into At-Risk or Critical.
-  - [ ] Notify each unique Cell Leader, Area Leader, Coordinator, and Admin once; deduplicate a user who holds both cell and area responsibility.
-  - [ ] Prevent duplicate alerts during unchanged recomputations.
-  - [ ] Verify unrelated leaders receive no alert.
-  - [ ] Keep attendance, status transitions, and in-app notifications committed when email fails, with a retryable outbox entry.
+- [x] **Backend 4.4 — Status-change alerts**
+  - [x] Implement user-scoped notifications, unread count, and idempotent mark-as-read behavior.
+  - [x] Generate in-app and email alerts only on transitions into At-Risk or Critical.
+  - [x] Notify each unique active Cell Leader, Area Leader, Coordinator, and Admin once; deduplicate a user who holds both cell and area responsibility.
+  - [x] Prevent duplicate alerts during unchanged recomputations while allowing fresh alerts for genuine later transitions.
+  - [x] Verify unrelated and inactive leaders receive no alert.
+  - [x] Keep attendance, status transitions, and in-app notifications committed when email fails, with a retryable outbox entry and management command.
 
 ### Frontend
 

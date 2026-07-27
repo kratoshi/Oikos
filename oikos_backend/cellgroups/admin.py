@@ -9,6 +9,8 @@ from .models import (
     CellMember,
     CellMembership,
     MemberStatusTransition,
+    Notification,
+    NotificationEmail,
 )
 
 
@@ -201,6 +203,85 @@ class CareCheckInAdmin(admin.ModelAdmin):
     )
     def cell_group_name(self, obj):
         return obj.membership.cell_group
+
+    def has_add_permission(self, request):
+        return False
+
+    def has_change_permission(self, request, obj=None):
+        return False
+
+    def has_delete_permission(self, request, obj=None):
+        return False
+
+
+@admin.register(Notification)
+class NotificationAdmin(admin.ModelAdmin):
+    list_display = (
+        "recipient",
+        "cell_member",
+        "cell_group",
+        "notification_type",
+        "is_read",
+        "created_at",
+    )
+    list_filter = ("notification_type", "is_read", "created_at")
+    search_fields = (
+        "recipient__username",
+        "recipient__email",
+        "cell_member__name",
+        "cell_group__name",
+        "message",
+    )
+    readonly_fields = (
+        "recipient",
+        "cell_member",
+        "cell_group",
+        "status_transition",
+        "notification_type",
+        "message",
+        "is_read",
+        "read_at",
+        "created_at",
+    )
+
+    def has_add_permission(self, request):
+        return False
+
+    def has_change_permission(self, request, obj=None):
+        return False
+
+    def has_delete_permission(self, request, obj=None):
+        return False
+
+
+@admin.register(NotificationEmail)
+class NotificationEmailAdmin(admin.ModelAdmin):
+    list_display = (
+        "recipient_email",
+        "notification",
+        "status",
+        "attempt_count",
+        "last_attempted_at",
+        "sent_at",
+    )
+    list_filter = ("status", "created_at")
+    search_fields = (
+        "recipient_email",
+        "notification__recipient__username",
+        "notification__cell_member__name",
+        "notification__cell_group__name",
+    )
+    readonly_fields = (
+        "notification",
+        "recipient_email",
+        "status",
+        "attempt_count",
+        "last_error",
+        "last_attempted_at",
+        "sent_at",
+        "created_at",
+        "updated_at",
+    )
 
     def has_add_permission(self, request):
         return False

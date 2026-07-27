@@ -635,6 +635,161 @@ class CareCheckIn(models.Model):
         return f"{self.member} — {self.check_in_date}"
 
 
+class NotificationType(models.TextChoices):
+    STATUS_AT_RISK = "status_at_risk", "Status At-Risk"
+    STATUS_CRITICAL = "status_critical", "Status Critical"
+
+
+class Notification(models.Model):
+    recipient = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.PROTECT,
+        related_name="notifications",
+    )
+    cell_member = models.ForeignKey(
+        CellMember,
+        on_delete=models.CASCADE,
+        related_name="notifications",
+    )
+    cell_group = models.ForeignKey(
+        CellGroup,
+        on_delete=models.PROTECT,
+        related_name="notifications",
+    )
+    status_transition = models.ForeignKey(
+        MemberStatusTransition,
+        on_delete=models.CASCADE,
+        related_name="notifications",
+    )
+    notification_type = models.CharField(
+        max_length=32,
+        choices=NotificationType.choices,
+    )
+    message = models.TextField()
+    is_read = models.BooleanField(default=False)
+    read_at = models.DateTimeField(null=True, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ("-created_at", "-id")
+        constraints = [
+            models.UniqueConstraint(
+                fields=("recipient", "status_transition"),
+                name="notification_recipient_transition_unique",
+            ),
+            models.CheckConstraint(
+                condition=models.Q(notification_type__in=NotificationType.values),
+                name="notification_type_valid",
+            ),
+            models.CheckConstraint(
+                condition=(
+                    models.Q(is_read=False, read_at__isnull=True)
+                    | models.Q(is_read=True, read_at__isnull=False)
+                ),
+                name="notification_read_context_match",
+            ),
+        ]
+        indexes = [
+            models.Index(fields=("recipient", "is_read", "-created_at")),
+            models.Index(fields=("cell_member", "-created_at")),
+        ]
+
+    def clean(self):
+        super().clean()
+        if isinstance(self.message, str):
+            self.message = self.message.strip()
+        errors = {}
+        if not self.message:
+            errors["message"] = "Notification message cannot be blank."
+        if self.status_transition_id:
+            transition = self.status_transition
+            expected_type = {
+                CellMemberStatus.AT_RISK: NotificationType.STATUS_AT_RISK,
+                CellMemberStatus.CRITICAL: NotificationType.STATUS_CRITICAL,
+            }.get(transition.new_status)
+            if expected_type is None:
+                errors["status_transition"] = (
+                    "Notifications require an At-Risk or Critical transition."
+                )
+            elif self.notification_type != expected_type:
+                errors["notification_type"] = (
+                    "Notification type must match the transition's new status."
+                )
+            if self.cell_member_id != transition.member_id:
+                errors["cell_member"] = (
+                    "Notification member must match the status transition."
+                )
+            if (
+                transition.attendance_submission_id is None
+                or self.cell_group_id
+                != transition.attendance_submission.cell_group_id
+            ):
+                errors["cell_group"] = (
+                    "Notification cell must match the attendance transition."
+                )
+        if self.is_read != (self.read_at is not None):
+            errors["read_at"] = (
+                "Read notifications require a read timestamp and unread "
+                "notifications cannot have one."
+            )
+        if errors:
+            raise ValidationError(errors)
+
+    def __str__(self) -> str:
+        return f"{self.recipient}: {self.get_notification_type_display()}"
+
+
+class NotificationEmailStatus(models.TextChoices):
+    PENDING = "pending", "Pending"
+    SENT = "sent", "Sent"
+    FAILED = "failed", "Failed"
+
+
+class NotificationEmail(models.Model):
+    notification = models.OneToOneField(
+        Notification,
+        on_delete=models.CASCADE,
+        related_name="email_outbox",
+    )
+    recipient_email = models.EmailField()
+    status = models.CharField(
+        max_length=16,
+        choices=NotificationEmailStatus.choices,
+        default=NotificationEmailStatus.PENDING,
+    )
+    attempt_count = models.PositiveIntegerField(default=0)
+    last_error = models.TextField(blank=True, default="")
+    last_attempted_at = models.DateTimeField(null=True, blank=True)
+    sent_at = models.DateTimeField(null=True, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ("created_at", "id")
+        constraints = [
+            models.CheckConstraint(
+                condition=models.Q(status__in=NotificationEmailStatus.values),
+                name="notification_email_status_valid",
+            ),
+            models.CheckConstraint(
+                condition=(
+                    models.Q(
+                        status=NotificationEmailStatus.SENT,
+                        sent_at__isnull=False,
+                    )
+                    | ~models.Q(status=NotificationEmailStatus.SENT)
+                ),
+                name="notification_email_sent_timestamp",
+            ),
+        ]
+        indexes = [
+            models.Index(fields=("status", "created_at")),
+        ]
+
+    def __str__(self) -> str:
+        return f"{self.recipient_email}: {self.get_status_display()}"
+
+
 class AssignmentEmailStatus(models.TextChoices):
     PENDING = "pending", "Pending"
     SENT = "sent", "Sent"

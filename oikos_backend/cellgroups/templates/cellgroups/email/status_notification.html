@@ -1,0 +1,19 @@
+<!doctype html>
+<html lang="en">
+  <body>
+    <p>Hello {{ recipient.first_name|default:recipient.username }},</p>
+    <p>{{ notification.message }}</p>
+    <ul>
+      <li><strong>Member:</strong> {{ member.name }}</li>
+      <li><strong>Cell Group:</strong> {{ cell_group.name }}</li>
+      <li>
+        <strong>Status:</strong>
+        {{ notification.status_transition.get_new_status_display }}
+      </li>
+    </ul>
+    <p>
+      Please sign in to Oikos to review the member's attendance history and
+      coordinate the appropriate care.
+    </p>
+  </body>
+</html>

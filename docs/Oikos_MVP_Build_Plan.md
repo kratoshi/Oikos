@@ -503,16 +503,17 @@ This is the core value proposition of Oikos — build it carefully.
 
 ### Backend chunk 4.4 — Status-change alerts
 **Work:**
-- `Notification` model: recipient (FK to User), cell_member (FK to CellMember), notification_type (`status_at_risk` / `status_critical`), message, is_read, created_at
-- Triggered inside the status engine (chunk 4.2), only on an actual transition into At-Risk or Critical (not on every recompute) — recipients are the member's Cell Leader, the Area Leader assigned to that cell, and every user with role Coordinator or Admin; recipients are deduplicated by user before records/emails are created
-- Persist a retryable email-outbox row alongside each in-app notification. Start delivery synchronously after the attendance/status transaction commits; a provider failure records the failed attempt for retry and never rolls back attendance, status changes, or in-app notifications.
-- `GET /api/notifications/` — current user's notifications, most recent first
-- `PATCH /api/notifications/{id}/` — mark as read
+- `Notification` model: recipient (FK to User), cell_member (FK to CellMember), cell_group and status-transition context, notification_type (`status_at_risk` / `status_critical`), message, is_read, read_at, and created_at. A recipient/transition uniqueness constraint provides database-level duplicate protection.
+- Triggered inside the status engine (chunk 4.2), only on an actual transition into At-Risk or Critical (not on every recompute) — recipients are the member's active Cell Leader, active Area Leader assigned to that cell, and every active user with role Coordinator or Admin; recipients are deduplicated by user before records/emails are created.
+- Persist a retryable `NotificationEmail` outbox row alongside each in-app notification. Start delivery synchronously after the attendance/status transaction commits; a provider failure records the failed attempt for retry and never rolls back attendance, status changes, or in-app notifications.
+- `GET /api/notifications/` — current user's notifications, most recent first, with an unread count and no other user's records
+- `PATCH /api/notifications/{id}/` with `{"is_read": true}` — idempotently mark the current user's notification as read
+- `uv run python manage.py retry_notification_emails --limit 100` — retry the oldest pending/failed notification emails; already-sent rows are never resent
 
 **Acceptance criteria:**
 - A member crossing into At-Risk generates exactly one notification per unique recipient (Cell Leader, relevant Area Leader, all Coordinators/Admins) — including when the Cell Leader and Area Leader are the same user — with no duplicates on repeated recomputation
 - A member crossing into Critical generates a fresh notification (does not silently reuse the At-Risk one)
-- A member recovering to Active does not generate a new alert (out of scope for MVP — flag as a stretch item if wanted)
+- A member recovering to Active does not generate a new alert (out of scope for MVP — flag as a stretch item if wanted); a later genuine transition back into At-Risk/Critical is a new event and generates a fresh alert
 - Cell Leader/Area Leader on an unrelated cell receives nothing
 - Email delivery failure leaves the status change and in-app notification committed exactly once and exposes a retryable failed outbox entry
 

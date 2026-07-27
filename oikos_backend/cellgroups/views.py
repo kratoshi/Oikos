@@ -17,7 +17,7 @@ from firsttimers.models import FirstTimer
 from firsttimers.serializers import FirstTimerDetailSerializer
 
 from .access import cell_groups_visible_to
-from .models import CareCheckIn, CellGroup, CellMember, CellMembership
+from .models import CareCheckIn, CellGroup, CellMember, CellMembership, Notification
 from .permissions import (
     CanAccessMemberCare,
     CanAssignAreaLeader,
@@ -47,6 +47,8 @@ from .serializers import (
     CreateCellGroupSerializer,
     CreateExistingCellMemberSerializer,
     LeadershipOptionSerializer,
+    MarkNotificationReadSerializer,
+    NotificationSerializer,
     SubmitAttendanceSerializer,
     TransferResultSerializer,
     FirstTimerCellActivitySerializer,
@@ -64,6 +66,7 @@ from .services import (
     create_existing_cell_member,
     first_timer_cell_activity,
     integrate_first_timer,
+    mark_notification_read,
     submit_cell_attendance,
     soft_delete_care_check_in,
     transfer_members_to_cell,
@@ -523,6 +526,51 @@ class FirstTimerCellActivityView(APIView):
                 context={"request": request},
             ).data
         )
+
+
+class NotificationListView(APIView):
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request):
+        notifications = (
+            Notification.objects.filter(recipient=request.user)
+            .select_related(
+                "cell_member",
+                "cell_group__leader",
+                "cell_group__area_leader",
+                "email_outbox",
+            )
+            .order_by("-created_at", "-id")
+        )
+        return Response(
+            {
+                "unread_count": notifications.filter(is_read=False).count(),
+                "notifications": NotificationSerializer(
+                    notifications,
+                    many=True,
+                ).data,
+            }
+        )
+
+
+class NotificationDetailView(APIView):
+    permission_classes = [IsAuthenticated]
+
+    def patch(self, request, notification_id):
+        serializer = MarkNotificationReadSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        notification = get_object_or_404(
+            Notification.objects.select_related(
+                "cell_member",
+                "cell_group__leader",
+                "cell_group__area_leader",
+                "email_outbox",
+            ),
+            pk=notification_id,
+            recipient=request.user,
+        )
+        notification = mark_notification_read(notification=notification)
+        return Response(NotificationSerializer(notification).data)
 
 
 class TransferMembersView(APIView):

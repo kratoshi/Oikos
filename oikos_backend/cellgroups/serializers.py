@@ -16,6 +16,7 @@ from .models import (
     CellMemberStatus,
     MeetingDay,
     MemberStatusTransition,
+    Notification,
 )
 from .access import can_delete_care_check_in, can_edit_care_check_in
 
@@ -467,3 +468,45 @@ class FirstTimerCellActivitySerializer(serializers.Serializer):
         if membership is None:
             return None
         return BasicCellGroupSerializer(membership.cell_group).data
+
+
+class NotificationMemberSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = CellMember
+        fields = ("id", "name", "status", "source")
+        read_only_fields = fields
+
+
+class NotificationSerializer(serializers.ModelSerializer):
+    cell_member = NotificationMemberSerializer(read_only=True)
+    cell_group = BasicCellGroupSerializer(read_only=True)
+    email_delivery_status = serializers.CharField(
+        source="email_outbox.status",
+        read_only=True,
+    )
+
+    class Meta:
+        model = Notification
+        fields = (
+            "id",
+            "notification_type",
+            "message",
+            "cell_member",
+            "cell_group",
+            "is_read",
+            "read_at",
+            "email_delivery_status",
+            "created_at",
+        )
+        read_only_fields = fields
+
+
+class MarkNotificationReadSerializer(StrictFieldsSerializer):
+    is_read = serializers.BooleanField()
+
+    def validate_is_read(self, value):
+        if not value:
+            raise serializers.ValidationError(
+                "This endpoint only marks notifications as read."
+            )
+        return value

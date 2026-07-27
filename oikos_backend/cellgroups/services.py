@@ -1,6 +1,7 @@
 from datetime import datetime
 
 from django.conf import settings
+from django.contrib.auth import get_user_model
 from django.core.exceptions import ValidationError
 from django.core.mail import EmailMultiAlternatives
 from django.db import transaction
@@ -30,6 +31,10 @@ from .models import (
     MemberStatusTransition,
     MemberStatusTransitionSource,
     MembershipEndReason,
+    Notification,
+    NotificationEmail,
+    NotificationEmailStatus,
+    NotificationType,
 )
 
 
@@ -119,7 +124,88 @@ def _apply_member_status(
     )
     transition.full_clean()
     transition.save()
+    _create_status_notifications(transition)
     return member, transition
+
+
+def _notification_type_for_status(status):
+    return {
+        CellMemberStatus.AT_RISK: NotificationType.STATUS_AT_RISK,
+        CellMemberStatus.CRITICAL: NotificationType.STATUS_CRITICAL,
+    }.get(status)
+
+
+def _status_notification_message(*, member, cell_group, status):
+    return (
+        f"{member.name} in {cell_group.name} is now "
+        f"{CellMemberStatus(status).label} based on submitted attendance."
+    )
+
+
+def _status_notification_recipients(cell_group):
+    User = get_user_model()
+    recipients = {
+        user.pk: user
+        for user in (cell_group.leader, cell_group.area_leader)
+        if user is not None and user.is_active
+    }
+    for user in User.objects.filter(
+        role__in=(UserRole.ADMIN, UserRole.COORDINATOR),
+        is_active=True,
+    ):
+        recipients[user.pk] = user
+    return recipients.values()
+
+
+def _create_status_notifications(transition):
+    notification_type = _notification_type_for_status(transition.new_status)
+    if (
+        notification_type is None
+        or transition.attendance_submission_id is None
+    ):
+        return []
+
+    cell_group = transition.attendance_submission.cell_group
+    notifications = []
+    for recipient in _status_notification_recipients(cell_group):
+        notification, created = Notification.objects.get_or_create(
+            recipient=recipient,
+            status_transition=transition,
+            defaults={
+                "cell_member": transition.member,
+                "cell_group": cell_group,
+                "notification_type": notification_type,
+                "message": _status_notification_message(
+                    member=transition.member,
+                    cell_group=cell_group,
+                    status=transition.new_status,
+                ),
+            },
+        )
+        email_outbox, email_created = NotificationEmail.objects.get_or_create(
+            notification=notification,
+            defaults={"recipient_email": recipient.email},
+        )
+        notifications.append(notification)
+        if created or email_created:
+            transaction.on_commit(
+                lambda email_id=email_outbox.pk: send_notification_email(email_id)
+            )
+    return notifications
+
+
+@transaction.atomic
+def mark_notification_read(*, notification, read_at=None):
+    notification = Notification.objects.select_for_update().get(
+        pk=notification.pk
+    )
+    if notification.is_read:
+        return notification
+    notification.is_read = True
+    notification.read_at = read_at or timezone.now()
+    notification.full_clean()
+    notification.save(update_fields=("is_read", "read_at"))
+    return notification
 
 
 @transaction.atomic
@@ -712,6 +798,87 @@ def capacity_warning_for(cell_group):
         f"{cell_group.name} is over its capacity of {cell_group.capacity} "
         f"with {current_count} current members."
     )
+
+
+@transaction.atomic
+def send_notification_email(notification_email_id):
+    notification_email = (
+        NotificationEmail.objects.select_for_update()
+        .select_related(
+            "notification__recipient",
+            "notification__cell_member",
+            "notification__cell_group",
+            "notification__status_transition",
+        )
+        .get(pk=notification_email_id)
+    )
+    if notification_email.status == NotificationEmailStatus.SENT:
+        return notification_email
+
+    notification = notification_email.notification
+    context = {
+        "recipient": notification.recipient,
+        "notification": notification,
+        "member": notification.cell_member,
+        "cell_group": notification.cell_group,
+    }
+    message = EmailMultiAlternatives(
+        subject=(
+            f"{notification.cell_member.name} is now "
+            f"{notification.status_transition.get_new_status_display()}"
+        ),
+        body=render_to_string(
+            "cellgroups/email/status_notification.txt",
+            context,
+        ),
+        from_email=settings.DEFAULT_FROM_EMAIL,
+        to=[notification_email.recipient_email],
+    )
+    message.attach_alternative(
+        render_to_string(
+            "cellgroups/email/status_notification.html",
+            context,
+        ),
+        "text/html",
+    )
+
+    attempted_at = timezone.now()
+    notification_email.attempt_count += 1
+    notification_email.last_attempted_at = attempted_at
+    try:
+        sent_count = message.send(fail_silently=False)
+        if sent_count != 1:
+            raise RuntimeError("The email backend did not confirm delivery.")
+    except Exception as error:
+        notification_email.status = NotificationEmailStatus.FAILED
+        notification_email.last_error = str(error)[:2000]
+        notification_email.full_clean()
+        notification_email.save(
+            update_fields=(
+                "attempt_count",
+                "last_attempted_at",
+                "status",
+                "last_error",
+                "updated_at",
+            )
+        )
+        return notification_email
+
+    notification_email.status = NotificationEmailStatus.SENT
+    notification_email.last_error = ""
+    notification_email.sent_at = attempted_at
+    notification_email.full_clean()
+    notification_email.save(
+        update_fields=(
+            "attempt_count",
+            "last_attempted_at",
+            "status",
+            "last_error",
+            "sent_at",
+            "updated_at",
+        )
+    )
+    return notification_email
 
 
 def send_assignment_email(assignment_email_id):
