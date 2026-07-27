@@ -17,6 +17,12 @@ import {
 } from "./hooks/useCellGroups";
 import { useFirstTimers } from "./hooks/useFirstTimers";
 import { useHealth } from "./hooks/useHealth";
+import {
+  useCreateCareCheckIn,
+  useDeleteCareCheckIn,
+  useMemberActivity,
+  useUpdateCareCheckIn,
+} from "./hooks/useMemberCare";
 
 const mockedUseAuth = vi.hoisted(() => vi.fn());
 
@@ -47,6 +53,13 @@ vi.mock("./hooks/useCellGroups", () => ({
   useUpdateCellMemberStatus: vi.fn(),
   useTransferCellMembers: vi.fn(),
 }));
+vi.mock("./hooks/useMemberCare", () => ({
+  useMemberActivity: vi.fn(),
+  useCreateCareCheckIn: vi.fn(),
+  useUpdateCareCheckIn: vi.fn(),
+  useDeleteCareCheckIn: vi.fn(),
+  useFirstTimerCellActivity: vi.fn(),
+}));
 
 const mockedUseHealth = vi.mocked(useHealth);
 const mockedUseFirstTimers = vi.mocked(useFirstTimers);
@@ -58,6 +71,10 @@ const mockedUseLeadershipOptions = vi.mocked(useLeadershipOptions);
 const mockedUseSubmitAttendance = vi.mocked(useSubmitCellGroupAttendance);
 const mockedUseStatusMutation = vi.mocked(useUpdateCellMemberStatus);
 const mockedUseTransferMutation = vi.mocked(useTransferCellMembers);
+const mockedUseMemberActivity = vi.mocked(useMemberActivity);
+const mockedUseCreateCheckIn = vi.mocked(useCreateCareCheckIn);
+const mockedUseUpdateCheckIn = vi.mocked(useUpdateCareCheckIn);
+const mockedUseDeleteCheckIn = vi.mocked(useDeleteCareCheckIn);
 
 function healthResult(
   overrides: Record<string, unknown> = {},
@@ -192,6 +209,38 @@ describe("application routes", () => {
       mutate: vi.fn(),
       isPending: false,
     } as unknown as ReturnType<typeof useTransferCellMembers>);
+    mockedUseMemberActivity.mockReturnValue({
+      data: {
+        member: {
+          id: 11,
+          name: "Ada Member",
+          phone: "0801",
+          source: "existing_member",
+        },
+        current_membership: null,
+        current_status: "active",
+        is_retained: false,
+        retained_at: null,
+        attendance: [],
+        status_transitions: [],
+        check_ins: [],
+      },
+      isPending: false,
+      isError: false,
+      isSuccess: true,
+      error: null,
+      refetch: vi.fn(),
+    } as unknown as ReturnType<typeof useMemberActivity>);
+    for (const mock of [
+      mockedUseCreateCheckIn,
+      mockedUseUpdateCheckIn,
+      mockedUseDeleteCheckIn,
+    ]) {
+      mock.mockReturnValue({
+        mutate: vi.fn(),
+        isPending: false,
+      } as never);
+    }
     authenticateAs("admin");
   });
 
@@ -330,6 +379,15 @@ describe("application routes", () => {
 
     expect(
       screen.getByRole("heading", { name: "Grace Cell" }),
+    ).toBeInTheDocument();
+  });
+
+  it("allows Cell Leaders to open a scoped member care profile", () => {
+    authenticateAs("cell_leader");
+    renderRoute("/members/11");
+
+    expect(
+      screen.getByRole("heading", { name: "Ada Member" }),
     ).toBeInTheDocument();
   });
 

@@ -9,6 +9,7 @@ import type {
 } from "../api/firstTimers";
 import type { UserRole } from "../api/auth";
 import type { CellGroup } from "../api/cellGroups";
+import type { FirstTimerCellActivity } from "../api/memberCare";
 import {
   useAssignFirstTimer,
   useCellGroups,
@@ -20,6 +21,7 @@ import {
   useIntegrateFirstTimer,
   useUpdateFollowUpStage,
 } from "../hooks/useFirstTimers";
+import { useFirstTimerCellActivity } from "../hooks/useMemberCare";
 import { FollowUpPage } from "./FollowUpPage";
 
 const mockedUseAuth = vi.hoisted(() => vi.fn());
@@ -38,6 +40,9 @@ vi.mock("../hooks/useCellGroups", () => ({
   useCellGroups: vi.fn(),
   useAssignFirstTimer: vi.fn(),
 }));
+vi.mock("../hooks/useMemberCare", () => ({
+  useFirstTimerCellActivity: vi.fn(),
+}));
 
 const mockedUseFirstTimers = vi.mocked(useFirstTimers);
 const mockedUseFirstTimer = vi.mocked(useFirstTimer);
@@ -46,6 +51,7 @@ const mockedUseNoteMutation = vi.mocked(useAddFollowUpNote);
 const mockedUseIntegrateMutation = vi.mocked(useIntegrateFirstTimer);
 const mockedUseCellGroups = vi.mocked(useCellGroups);
 const mockedUseAssignMutation = vi.mocked(useAssignFirstTimer);
+const mockedUseCellActivity = vi.mocked(useFirstTimerCellActivity);
 const stageMutate = vi.fn();
 const noteMutate = vi.fn();
 const integrateMutate = vi.fn();
@@ -228,6 +234,14 @@ describe("FollowUpPage", () => {
         typeof useAssignFirstTimer
       >,
     );
+    mockedUseCellActivity.mockReturnValue({
+      data: undefined,
+      isPending: false,
+      isError: false,
+      isSuccess: false,
+      error: null,
+      refetch: vi.fn(),
+    } as unknown as ReturnType<typeof useFirstTimerCellActivity>);
   });
 
   it("renders all six pipeline stages and groups cards correctly", () => {
@@ -452,6 +466,80 @@ describe("FollowUpPage", () => {
         onSuccess: expect.any(Function),
         onError: expect.any(Function),
       }),
+    );
+  });
+
+  it("shows Membership Leads a capped read-only first-timer cell timeline", async () => {
+    const user = userEvent.setup();
+    mockedUseFirstTimer.mockReturnValue(
+      detail({
+        data: {
+          ...adaDetail,
+          cell_group: graceCell,
+          follow_up: {
+            ...adaDetail.follow_up,
+            stage: "assigned",
+            stage_display: "Assigned",
+          },
+        },
+      }),
+    );
+    mockedUseCellActivity.mockReturnValue({
+      data: {
+        first_timer_reference: ada.reference,
+        member: {
+          id: 11,
+          name: "Ada Visitor",
+          phone: ada.phone,
+          source: "first_timer",
+        },
+        current_cell: graceCell,
+        current_status: "at_risk",
+        is_retained: false,
+        retained_at: null,
+        limited_to_first_four_meetings: true,
+        window_closed: true,
+        attendance: [
+          {
+            id: 31,
+            membership_id: 21,
+            cell_group: graceCell,
+            meeting_date: "2026-07-20",
+            meeting_at: "2026-07-20T17:00:00Z",
+            present: false,
+          },
+        ],
+        status_transitions: [],
+        check_ins: [],
+      } satisfies FirstTimerCellActivity,
+      isPending: false,
+      isError: false,
+      isSuccess: true,
+      error: null,
+      refetch: vi.fn(),
+    } as unknown as ReturnType<typeof useFirstTimerCellActivity>);
+    render(<FollowUpPage />);
+
+    await user.click(
+      screen.getAllByRole("button", {
+        name: "View follow-up details for Ada Visitor",
+      })[0],
+    );
+
+    expect(
+      screen.getByRole("heading", { name: "Attendance and welfare" }),
+    ).toBeInTheDocument();
+    expect(screen.getByText(/capped at the first four submitted meetings/))
+      .toBeInTheDocument();
+    expect(screen.getAllByText("Absent").length).toBeGreaterThan(0);
+    expect(
+      screen.queryByRole("link", {
+        name: /Open full member care profile/,
+      }),
+    ).not.toBeInTheDocument();
+    expect(mockedUseCellActivity).toHaveBeenLastCalledWith(
+      ada.reference,
+      true,
     );
   });
 

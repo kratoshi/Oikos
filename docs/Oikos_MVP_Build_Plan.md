@@ -555,9 +555,12 @@ This is the core value proposition of Oikos — build it carefully.
 
 ### Frontend chunk 4.3 — Welfare check-in logging UI
 **Work:**
-- From a member's profile/detail view, a "Log Check-in" action opens a small form (date defaults to today, notes field)
-- Member detail view shows check-in history alongside attendance history, as a combined timeline
-- First-timer detail view exposes a linked-member timeline to Membership Leads that is limited to the first four submitted post-assignment meetings, without exposing later activity or the rest of the cell roster
+- A dedicated, scoped member-care route links from each roster and provides the stable member destination later used by notifications
+- From the member-care view, a "Log Check-in" action opens a small form with a non-future date defaulted to today and required notes
+- Member detail combines transfer-aware attendance, status transitions, and welfare check-ins into one newest-first timeline with historical Cell Group context
+- Check-in edit/delete controls follow the API's per-entry `can_edit`/`can_delete` capabilities: only the scoped creator edits and only an Admin receives a confirmed soft-delete action
+- Successful check-in creation, editing, and deletion update the visible timeline immediately and then revalidate against the backend
+- First-timer detail exposes the linked-member timeline without requesting cell activity for unassigned first-timers or Call Centre Members; Membership Leads receive the API-capped, read-only first-four-meeting view and a clear cell-ministry handoff message
 
 **Acceptance criteria:**
 - Logging a check-in appears in the timeline immediately and after refresh

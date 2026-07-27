@@ -239,6 +239,11 @@ describe("CellGroupRosterPage", () => {
     expect(
       screen.getByRole("link", { name: "Take attendance" }),
     ).toHaveAttribute("href", "/attendance?cell_group=7");
+    const existingMemberRow = screen.getByText("Existing Member").closest("tr");
+    expect(existingMemberRow).not.toBeNull();
+    expect(
+      within(existingMemberRow!).getByRole("link", { name: "View care" }),
+    ).toHaveAttribute("href", "/members/11");
   });
 
   it("sorts by care priority and filters the roster by status", async () => {

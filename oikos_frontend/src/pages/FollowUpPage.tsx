@@ -338,6 +338,10 @@ export function FollowUpPage() {
               user?.role === "coordinator" ||
               user?.role === "membership_lead",
           )}
+          canViewCellActivity={Boolean(
+            user && user.role !== "call_centre_member",
+          )}
+          cellActivityReadOnly={user?.role === "membership_lead"}
           cellGroups={cellGroupsQuery.data ?? []}
           onClose={() => setSelectedReference(null)}
         />

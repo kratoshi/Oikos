@@ -590,7 +590,12 @@ export function CellGroupRosterPage() {
                           </td>
                         )}
                         <td className="px-5 py-5">
-                          <p className="font-bold text-stone-900">{member.name}</p>
+                          <Link
+                            to={`/members/${member.id}`}
+                            className="font-bold text-stone-900 hover:text-emerald-800 hover:underline"
+                          >
+                            {member.name}
+                          </Link>
                           <p className="mt-1 text-sm text-stone-500">
                             {member.phone || "No phone recorded"}
                           </p>
@@ -620,20 +625,28 @@ export function CellGroupRosterPage() {
                             : "—"}
                         </td>
                         <td className="px-5 py-5 text-right">
-                          <button
-                            type="button"
-                            disabled={statusMutation.isPending}
-                            onClick={() => changeStatus(member)}
-                            className={`rounded-full px-4 py-2 text-xs font-bold disabled:opacity-50 ${
-                              member.status === "inactive"
-                                ? "bg-emerald-700 text-white"
-                                : "text-red-700 hover:bg-red-50"
-                            }`}
-                          >
-                            {member.status === "inactive"
-                              ? "Reactivate"
-                              : "Mark inactive"}
-                          </button>
+                          <div className="flex items-center justify-end gap-2">
+                            <Link
+                              to={`/members/${member.id}`}
+                              className="rounded-full border border-stone-300 px-4 py-2 text-xs font-bold text-stone-700 hover:bg-stone-100"
+                            >
+                              View care
+                            </Link>
+                            <button
+                              type="button"
+                              disabled={statusMutation.isPending}
+                              onClick={() => changeStatus(member)}
+                              className={`rounded-full px-4 py-2 text-xs font-bold disabled:opacity-50 ${
+                                member.status === "inactive"
+                                  ? "bg-emerald-700 text-white"
+                                  : "text-red-700 hover:bg-red-50"
+                              }`}
+                            >
+                              {member.status === "inactive"
+                                ? "Reactivate"
+                                : "Mark inactive"}
+                            </button>
+                          </div>
                         </td>
                       </tr>
                     ))}

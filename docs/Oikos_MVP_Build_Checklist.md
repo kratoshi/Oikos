@@ -339,11 +339,16 @@ Companion checklist for [Oikos_MVP_Build_Plan.md](./Oikos_MVP_Build_Plan.md). Th
   - [x] Synchronize changed statuses into the roster cache immediately after attendance submission, then revalidate against the backend.
   - [x] Cover badge states, care-priority ordering, filters, empty filter results, and attendance-to-roster cache synchronization with frontend tests.
 
-- [ ] **Frontend 4.3 — Welfare check-in UI**
-  - [ ] Implement check-in logging from the member detail page.
-  - [ ] Combine attendance and welfare activity into a timeline.
-  - [ ] Enforce actions across all personally led cells, including eligible Area Leaders acting as Cell Leader.
-  - [ ] Show Membership Leads a read-only timeline capped at the first four post-assignment meetings.
+- [x] **Frontend 4.3 — Welfare check-in UI**
+  - [x] Implement a scoped member-care route and link it from each Cell Group roster.
+  - [x] Implement check-in logging with a today-defaulted, non-future date and required welfare notes.
+  - [x] Combine transfer-aware attendance, status transitions, and welfare check-ins into one chronological timeline.
+  - [x] Add creator-only editing and capability-driven Admin deletion with confirmation and audit-trail messaging.
+  - [x] Update check-in history immediately after creation, editing, or deletion and revalidate it against the backend.
+  - [x] Enforce actions across all personally led cells, including eligible Area Leaders acting as Cell Leader.
+  - [x] Add linked cell activity to first-timer details without requesting it for unassigned first-timers or Call Centre Members.
+  - [x] Show Membership Leads a read-only timeline capped at the first four post-assignment meetings with a clear cell-ministry handoff message.
+  - [x] Cover API contracts, query-cache synchronization, combined activity, role/capability actions, mutations, routes, roster navigation, and capped first-timer visibility with frontend tests.
 
 - [ ] **Frontend 4.4 — Notification inbox**
   - [ ] Implement the notification icon and accurate unread count.
