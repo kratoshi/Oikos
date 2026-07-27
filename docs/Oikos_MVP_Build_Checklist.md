@@ -321,11 +321,15 @@ Companion checklist for [Oikos_MVP_Build_Plan.md](./Oikos_MVP_Build_Plan.md). Th
 
 ### Frontend
 
-- [ ] **Frontend 4.1 — Weekly attendance check-in**
-  - [ ] Implement date selection and per-member present/absent controls.
-  - [ ] Submit attendance in bulk and restore saved state on reload.
-  - [ ] Distinguish missing submissions from submitted absences.
-  - [ ] Allow Cell Leaders across every cell they lead and Area Leaders across every cell they supervise.
+- [x] **Frontend 4.1 — Weekly attendance check-in**
+  - [x] Implement a scoped Cell Group selector, non-future meeting date selection, and per-member attendance controls.
+  - [x] Persist the selected Cell Group/date in the URL and add a roster-to-attendance shortcut.
+  - [x] Submit attendance in bulk and restore saved state on reload.
+  - [x] Distinguish unrecorded rows in a missing submission from submitted absences and explain that omitted members will be recorded absent.
+  - [x] Enforce the backend-provided seven-day correction lock in the interface.
+  - [x] Allow Cell Leaders across every cell they lead and Area Leaders across every cell they supervise.
+  - [x] Refresh the affected roster cache after submission and expose assignment-retention fields in the frontend contract.
+  - [x] Cover the attendance API, query cache, route, page states, bulk submission, restoration, correction lock, scoped cell switching, future-date guard, and roster shortcut with frontend tests.
 
 - [ ] **Frontend 4.2 — Roster status indicators**
   - [ ] Display Active, At-Risk, Critical, and Inactive states correctly.

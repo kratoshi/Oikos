@@ -371,6 +371,12 @@ export function CellGroupRosterPage() {
                     </span>
                   )}
                 </div>
+                <Link
+                  to={`/attendance?cell_group=${cellGroupId}`}
+                  className="rounded-full border border-white/40 px-5 py-3 font-bold text-white hover:bg-white/10"
+                >
+                  Take attendance
+                </Link>
                 <button
                   type="button"
                   onClick={() => {

@@ -74,6 +74,8 @@ function membership(id: number) {
     cell_group: group,
     started_at: "2026-07-20T10:00:00Z",
     retention_started_at: "2026-07-20T10:00:00Z",
+    is_retained: false,
+    retained_at: null,
   };
 }
 
@@ -223,6 +225,9 @@ describe("CellGroupRosterPage", () => {
     expect(screen.getAllByText("First Timer")).toHaveLength(1);
     expect(screen.getByText("Integrated Member")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Reactivate" })).toBeInTheDocument();
+    expect(
+      screen.getByRole("link", { name: "Take attendance" }),
+    ).toHaveAttribute("href", "/attendance?cell_group=7");
   });
 
   it("adds an existing member without leaving the roster", async () => {

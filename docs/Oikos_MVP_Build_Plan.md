@@ -527,8 +527,11 @@ This is the core value proposition of Oikos — build it carefully.
 
 ### Frontend chunk 4.1 — Weekly attendance check-in
 **Work:**
-- Per-cell page: roster with checkbox/toggle per member for a selected meeting date
-- Submit button posts bulk attendance
+- Dedicated attendance workspace with a scoped Cell Group selector and a non-future meeting date selector; the selected cell/date are URL-backed and roster pages link directly into the workspace
+- Roster with checkbox/toggle per member, clearly labeling unsaved rows as `Not recorded` rather than absent
+- Submit button posts bulk attendance, explains that omitted members will be recorded absent, restores saved state, and changes to correction mode for an existing submission
+- Correction controls honor the backend-provided seven-day edit window; locked submissions remain visible and read-only
+- Successful submission refreshes both the attendance snapshot and affected roster cache so later status UI receives current data
 
 **Acceptance criteria:**
 - Submitted attendance persists — reloading the page for the same date shows the saved state, not a blank form

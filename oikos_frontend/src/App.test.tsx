@@ -7,9 +7,11 @@ import App from "./App";
 import type { UserRole } from "./api/auth";
 import {
   useCellGroup,
+  useCellGroupAttendance,
   useCellGroups,
   useCellMembers,
   useLeadershipOptions,
+  useSubmitCellGroupAttendance,
   useTransferCellMembers,
   useUpdateCellMemberStatus,
 } from "./hooks/useCellGroups";
@@ -35,8 +37,10 @@ vi.mock("./hooks/useFirstTimers", async (importOriginal) => {
 vi.mock("./hooks/useCellGroups", () => ({
   useCellGroups: vi.fn(),
   useCellGroup: vi.fn(),
+  useCellGroupAttendance: vi.fn(),
   useCellMembers: vi.fn(),
   useLeadershipOptions: vi.fn(),
+  useSubmitCellGroupAttendance: vi.fn(),
   useCreateCellGroup: vi.fn(),
   useCreateCellMember: vi.fn(),
   useAssignFirstTimer: vi.fn(),
@@ -48,8 +52,10 @@ const mockedUseHealth = vi.mocked(useHealth);
 const mockedUseFirstTimers = vi.mocked(useFirstTimers);
 const mockedUseCellGroups = vi.mocked(useCellGroups);
 const mockedUseCellGroup = vi.mocked(useCellGroup);
+const mockedUseAttendance = vi.mocked(useCellGroupAttendance);
 const mockedUseCellMembers = vi.mocked(useCellMembers);
 const mockedUseLeadershipOptions = vi.mocked(useLeadershipOptions);
+const mockedUseSubmitAttendance = vi.mocked(useSubmitCellGroupAttendance);
 const mockedUseStatusMutation = vi.mocked(useUpdateCellMemberStatus);
 const mockedUseTransferMutation = vi.mocked(useTransferCellMembers);
 
@@ -166,6 +172,18 @@ describe("application routes", () => {
       error: null,
       refetch: vi.fn(),
     } as unknown as ReturnType<typeof useCellMembers>);
+    mockedUseAttendance.mockReturnValue({
+      data: undefined,
+      isPending: false,
+      isError: false,
+      isSuccess: false,
+      error: null,
+      refetch: vi.fn(),
+    } as unknown as ReturnType<typeof useCellGroupAttendance>);
+    mockedUseSubmitAttendance.mockReturnValue({
+      mutate: vi.fn(),
+      isPending: false,
+    } as unknown as ReturnType<typeof useSubmitCellGroupAttendance>);
     mockedUseStatusMutation.mockReturnValue({
       mutate: vi.fn(),
       isPending: false,
