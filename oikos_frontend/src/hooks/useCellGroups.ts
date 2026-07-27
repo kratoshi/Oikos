@@ -82,6 +82,22 @@ export function useSubmitCellGroupAttendance(cellGroupId: number) {
         cellGroupKeys.attendance(cellGroupId, snapshot.meeting_date),
         snapshot,
       );
+      const statuses = new Map(
+        snapshot.records.map((record) => [
+          record.member_id,
+          record.member_status,
+        ]),
+      );
+      queryClient.setQueryData<CellMember[]>(
+        cellGroupKeys.roster(cellGroupId),
+        (current) =>
+          current?.map((member) => {
+            const status = statuses.get(member.id);
+            return status && status !== member.status
+              ? { ...member, status }
+              : member;
+          }),
+      );
       void queryClient.invalidateQueries({
         queryKey: cellGroupKeys.roster(cellGroupId),
       });

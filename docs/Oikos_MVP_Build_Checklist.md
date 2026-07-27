@@ -331,10 +331,13 @@ Companion checklist for [Oikos_MVP_Build_Plan.md](./Oikos_MVP_Build_Plan.md). Th
   - [x] Refresh the affected roster cache after submission and expose assignment-retention fields in the frontend contract.
   - [x] Cover the attendance API, query cache, route, page states, bulk submission, restoration, correction lock, scoped cell switching, future-date guard, and roster shortcut with frontend tests.
 
-- [ ] **Frontend 4.2 — Roster status indicators**
-  - [ ] Display Active, At-Risk, Critical, and Inactive states correctly.
-  - [ ] Implement status filtering and sorting.
-  - [ ] Refresh changed statuses immediately after attendance submission.
+- [x] **Frontend 4.2 — Roster status indicators**
+  - [x] Display Active, At-Risk, Critical, and Inactive states correctly.
+  - [x] Add status summaries and filtering without removing inactive members from the roster.
+  - [x] Sort by care priority (`Critical`, `At-Risk`, `Active`, `Inactive`) and then alphabetically.
+  - [x] Show a recoverable empty state when a selected status has no members.
+  - [x] Synchronize changed statuses into the roster cache immediately after attendance submission, then revalidate against the backend.
+  - [x] Cover badge states, care-priority ordering, filters, empty filter results, and attendance-to-roster cache synchronization with frontend tests.
 
 - [ ] **Frontend 4.3 — Welfare check-in UI**
   - [ ] Implement check-in logging from the member detail page.

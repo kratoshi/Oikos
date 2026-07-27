@@ -253,7 +253,16 @@ describe("Cell integration query hooks", () => {
       updated_at: "2026-07-25T18:00:00Z",
       editable_until: "2026-08-01T18:00:00Z",
       is_editable: true,
-      records: [],
+      records: [
+        {
+          membership_id: 21,
+          member_id: member.id,
+          member_name: member.name,
+          member_status: "at_risk",
+          member_source: member.source,
+          present: false,
+        },
+      ],
     } satisfies AttendanceSnapshot;
     client.setQueryData(cellGroupKeys.roster(7), [member]);
     mockedSubmitAttendance.mockResolvedValue(snapshot);
@@ -271,6 +280,9 @@ describe("Cell integration query hooks", () => {
     expect(
       client.getQueryData(cellGroupKeys.attendance(7, "2026-07-25")),
     ).toEqual(snapshot);
+    expect(
+      client.getQueryData<CellMember[]>(cellGroupKeys.roster(7))?.[0].status,
+    ).toBe("at_risk");
     expect(client.getQueryState(cellGroupKeys.roster(7))?.isInvalidated).toBe(
       true,
     );

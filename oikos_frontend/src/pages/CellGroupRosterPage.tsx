@@ -25,11 +25,29 @@ const statusLabels: Record<CellMemberStatus, string> = {
 };
 
 const statusStyles: Record<CellMemberStatus, string> = {
-  active: "bg-emerald-100 text-emerald-900",
+  active: "bg-stone-100 text-stone-700",
   at_risk: "bg-amber-100 text-amber-900",
   critical: "bg-red-100 text-red-800",
   inactive: "bg-stone-200 text-stone-700",
 };
+
+const statusPriority: Record<CellMemberStatus, number> = {
+  critical: 0,
+  at_risk: 1,
+  active: 2,
+  inactive: 3,
+};
+
+const statusFilterOptions: Array<{
+  value: "all" | CellMemberStatus;
+  label: string;
+}> = [
+  { value: "all", label: "All statuses" },
+  { value: "critical", label: "Critical" },
+  { value: "at_risk", label: "At-Risk" },
+  { value: "active", label: "Active" },
+  { value: "inactive", label: "Inactive" },
+];
 
 function personName(person: {
   username: string;
@@ -195,6 +213,9 @@ export function CellGroupRosterPage() {
   const [selectedIds, setSelectedIds] = useState<number[]>([]);
   const [targetCellId, setTargetCellId] = useState("");
   const [isConfirmingTransfer, setIsConfirmingTransfer] = useState(false);
+  const [statusFilter, setStatusFilter] = useState<
+    "all" | CellMemberStatus
+  >("all");
   const [notice, setNotice] = useState<string | null>(null);
   const [warning, setWarning] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -219,6 +240,22 @@ export function CellGroupRosterPage() {
   const targetCells = (directoryQuery.data ?? []).filter(
     (group) => group.id !== cellGroupId,
   );
+  const statusCounts = members.reduce<Record<CellMemberStatus, number>>(
+    (counts, member) => {
+      counts[member.status] += 1;
+      return counts;
+    },
+    { active: 0, at_risk: 0, critical: 0, inactive: 0 },
+  );
+  const visibleMembers = members
+    .filter(
+      (member) => statusFilter === "all" || member.status === statusFilter,
+    )
+    .sort(
+      (left, right) =>
+        statusPriority[left.status] - statusPriority[right.status] ||
+        left.name.localeCompare(right.name),
+    );
   const selectedMembers = members.filter((member) =>
     selectedIds.includes(member.id),
   );
@@ -412,6 +449,62 @@ export function CellGroupRosterPage() {
             </div>
           )}
 
+          {members.length > 0 && (
+            <section
+              aria-labelledby="roster-status-title"
+              className="mt-6 rounded-3xl border border-stone-200 bg-white p-5 shadow-sm"
+            >
+              <div className="flex flex-wrap items-end justify-between gap-4">
+                <div>
+                  <h2
+                    id="roster-status-title"
+                    className="font-serif text-2xl font-bold"
+                  >
+                    Member status
+                  </h2>
+                  <p className="mt-1 text-sm text-stone-600">
+                    Sorted by care priority, then alphabetically.
+                  </p>
+                </div>
+                <div
+                  role="group"
+                  aria-label="Filter roster by status"
+                  className="flex flex-wrap gap-2"
+                >
+                  {statusFilterOptions.map((option) => {
+                    const count =
+                      option.value === "all"
+                        ? members.length
+                        : statusCounts[option.value];
+                    const selected = statusFilter === option.value;
+                    return (
+                      <button
+                        key={option.value}
+                        type="button"
+                        aria-pressed={selected}
+                        onClick={() => setStatusFilter(option.value)}
+                        className={`rounded-full px-4 py-2 text-sm font-bold transition ${
+                          selected
+                            ? "bg-emerald-800 text-white"
+                            : "bg-stone-100 text-stone-700 hover:bg-stone-200"
+                        }`}
+                      >
+                        {option.label}{" "}
+                        <span
+                          className={
+                            selected ? "text-emerald-100" : "text-stone-500"
+                          }
+                        >
+                          {count}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            </section>
+          )}
+
           {canTransfer && members.length > 0 && (
             <section className="mt-6 rounded-3xl border border-stone-200 bg-white p-5 shadow-sm">
               <div className="flex flex-wrap items-end gap-4">
@@ -452,6 +545,22 @@ export function CellGroupRosterPage() {
                 Add an existing member or assign a first-timer to this cell.
               </p>
             </section>
+          ) : visibleMembers.length === 0 ? (
+            <section className="mt-6 rounded-3xl border border-dashed border-stone-300 bg-white p-12 text-center">
+              <h2 className="font-serif text-2xl font-bold">
+                No {statusFilter === "at_risk" ? "At-Risk" : statusLabels[statusFilter as CellMemberStatus]} members
+              </h2>
+              <p className="mt-3 text-stone-600">
+                Choose another status to see members on this roster.
+              </p>
+              <button
+                type="button"
+                onClick={() => setStatusFilter("all")}
+                className="mt-5 rounded-full bg-emerald-700 px-5 py-3 font-bold text-white"
+              >
+                Show all members
+              </button>
+            </section>
           ) : (
             <section className="mt-6 overflow-hidden rounded-3xl border border-stone-200 bg-white shadow-sm">
               <div className="overflow-x-auto">
@@ -467,7 +576,7 @@ export function CellGroupRosterPage() {
                     </tr>
                   </thead>
                   <tbody>
-                    {members.map((member) => (
+                    {visibleMembers.map((member) => (
                       <tr key={member.id} className="border-t border-stone-200">
                         {canTransfer && (
                           <td className="px-5 py-5">

@@ -543,7 +543,9 @@ This is the core value proposition of Oikos — build it carefully.
 ### Frontend chunk 4.2 — Status indicators on roster
 **Work:**
 - Roster view (Phase 3 chunk 3.2) shows a status badge per member: Active (no badge/neutral), At-Risk (amber), Critical (red), Inactive (muted)
-- Filter/sort roster by status so a leader can jump straight to "who needs a check-in"
+- Show status counts and filter the roster by status so a leader can jump straight to "who needs a check-in"; inactive members remain on the underlying roster
+- Default to care-priority ordering (`Critical`, `At-Risk`, `Active`, `Inactive`), with members alphabetized within each status
+- Apply status values returned by attendance submission to the cached roster immediately, then revalidate it against the backend
 
 **Acceptance criteria:**
 - Badges update correctly and immediately after an attendance submission changes a member's status
