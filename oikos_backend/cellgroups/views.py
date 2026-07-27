@@ -50,6 +50,7 @@ from .services import (
     assign_cell_group_leader,
     assign_first_timer_to_cell,
     attendance_snapshot,
+    change_member_status_manually,
     create_cell_group,
     create_existing_cell_member,
     integrate_first_timer,
@@ -357,10 +358,12 @@ class CellMemberStatusView(APIView):
 
         serializer = UpdateCellMemberStatusSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
-        member.status = serializer.validated_data["status"]
         try:
-            member.full_clean()
-            member.save(update_fields=("status", "status_updated_at", "updated_at"))
+            member, _ = change_member_status_manually(
+                member=member,
+                new_status=serializer.validated_data["status"],
+                changed_by=request.user,
+            )
         except DjangoValidationError as error:
             raise_api_validation(error)
         return Response(CellMemberSerializer(member).data)

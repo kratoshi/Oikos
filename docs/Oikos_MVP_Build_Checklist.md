@@ -287,13 +287,15 @@ Companion checklist for [Oikos_MVP_Build_Plan.md](./Oikos_MVP_Build_Plan.md). Th
   - [x] Update existing records instead of creating duplicates.
   - [x] Enforce church-wide Admin/Coordinator access and submission permissions across all cells personally led or supervised by a Cell/Area Leader.
 
-- [ ] **Backend 4.2 — At-Risk/Critical status engine**
-  - [ ] Compute Active, At-Risk, and Critical from explicit submitted records.
-  - [ ] Apply the 3-absence and 6-absence thresholds exactly.
-  - [ ] Ensure missing submissions do not count as absences.
-  - [ ] Reset a returning member to Active after a recorded presence.
-  - [ ] Keep inactive members `Inactive` while continuing to store their attendance, and suppress their status alerts until explicit reactivation.
-  - [ ] Record every status transition in order.
+- [x] **Backend 4.2 — At-Risk/Critical status engine**
+  - [x] Compute Active, At-Risk, and Critical from explicit submitted records.
+  - [x] Apply the 3-absence and 6-absence thresholds exactly.
+  - [x] Ensure missing submissions do not count as absences.
+  - [x] Reset a returning member to Active after a recorded presence.
+  - [x] Keep inactive members `Inactive` while continuing to store their attendance, and suppress their status alerts until explicit reactivation.
+  - [x] Start a fresh attendance streak after explicit reactivation while retaining inactive-period attendance history.
+  - [x] Preserve the person-level absence streak across cell transfers.
+  - [x] Record every automated and manual status transition in order with its source and actor/submission context.
 
 - [ ] **Backend 4.3 — Welfare check-in model and API**
   - [ ] Implement transfer-aware `CareCheckIn`, creation, chronological history, creator-only scoped editing, and Admin-only auditable soft deletion.

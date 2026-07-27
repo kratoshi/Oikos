@@ -7,6 +7,7 @@ from .models import (
     CellGroup,
     CellMember,
     CellMembership,
+    MemberStatusTransition,
 )
 
 
@@ -118,6 +119,43 @@ class AttendanceRecordAdmin(admin.ModelAdmin):
     @admin.display(description="Meeting date", ordering="submission__meeting_date")
     def meeting_date(self, obj):
         return obj.submission.meeting_date
+
+
+@admin.register(MemberStatusTransition)
+class MemberStatusTransitionAdmin(admin.ModelAdmin):
+    list_display = (
+        "member",
+        "old_status",
+        "new_status",
+        "source",
+        "changed_by",
+        "changed_at",
+    )
+    list_filter = ("source", "old_status", "new_status", "changed_at")
+    search_fields = (
+        "member__name",
+        "member__phone",
+        "changed_by__username",
+        "attendance_submission__cell_group__name",
+    )
+    readonly_fields = (
+        "member",
+        "old_status",
+        "new_status",
+        "source",
+        "attendance_submission",
+        "changed_by",
+        "changed_at",
+    )
+
+    def has_add_permission(self, request):
+        return False
+
+    def has_change_permission(self, request, obj=None):
+        return False
+
+    def has_delete_permission(self, request, obj=None):
+        return False
 
 
 @admin.register(AssignmentEmail)

@@ -117,6 +117,11 @@ class CellMemberStatus(models.TextChoices):
     INACTIVE = "inactive", "Inactive"
 
 
+class MemberStatusTransitionSource(models.TextChoices):
+    ATTENDANCE = "attendance", "Attendance"
+    MANUAL = "manual", "Manual"
+
+
 class CellMember(models.Model):
     name = models.CharField(max_length=255)
     phone = models.CharField(max_length=32, blank=True, default="")
@@ -444,6 +449,101 @@ class AttendanceRecord(models.Model):
     def __str__(self) -> str:
         state = "Present" if self.present else "Absent"
         return f"{self.member} — {self.submission.meeting_date}: {state}"
+
+
+class MemberStatusTransition(models.Model):
+    member = models.ForeignKey(
+        CellMember,
+        on_delete=models.CASCADE,
+        related_name="status_transitions",
+    )
+    old_status = models.CharField(
+        max_length=16,
+        choices=CellMemberStatus.choices,
+    )
+    new_status = models.CharField(
+        max_length=16,
+        choices=CellMemberStatus.choices,
+    )
+    source = models.CharField(
+        max_length=16,
+        choices=MemberStatusTransitionSource.choices,
+    )
+    attendance_submission = models.ForeignKey(
+        AttendanceSubmission,
+        null=True,
+        blank=True,
+        on_delete=models.PROTECT,
+        related_name="status_transitions",
+    )
+    changed_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        null=True,
+        blank=True,
+        on_delete=models.PROTECT,
+        related_name="member_status_changes",
+    )
+    changed_at = models.DateTimeField(default=timezone.now)
+
+    class Meta:
+        ordering = ("changed_at", "id")
+        constraints = [
+            models.CheckConstraint(
+                condition=models.Q(old_status__in=CellMemberStatus.values),
+                name="member_transition_old_status_valid",
+            ),
+            models.CheckConstraint(
+                condition=models.Q(new_status__in=CellMemberStatus.values),
+                name="member_transition_new_status_valid",
+            ),
+            models.CheckConstraint(
+                condition=~models.Q(old_status=models.F("new_status")),
+                name="member_transition_status_changes",
+            ),
+            models.CheckConstraint(
+                condition=(
+                    models.Q(
+                        source=MemberStatusTransitionSource.ATTENDANCE,
+                        attendance_submission__isnull=False,
+                        changed_by__isnull=True,
+                    )
+                    | models.Q(
+                        source=MemberStatusTransitionSource.MANUAL,
+                        attendance_submission__isnull=True,
+                        changed_by__isnull=False,
+                    )
+                ),
+                name="member_transition_source_context_match",
+            ),
+        ]
+        indexes = [
+            models.Index(fields=("member", "changed_at")),
+            models.Index(fields=("new_status", "changed_at")),
+        ]
+
+    def clean(self):
+        super().clean()
+        errors = {}
+        if self.old_status == self.new_status:
+            errors["new_status"] = "A transition must change the member status."
+        if self.source == MemberStatusTransitionSource.ATTENDANCE:
+            if self.attendance_submission_id is None or self.changed_by_id is not None:
+                errors["source"] = (
+                    "Attendance transitions require a submission and no manual actor."
+                )
+        elif self.source == MemberStatusTransitionSource.MANUAL:
+            if self.attendance_submission_id is not None or self.changed_by_id is None:
+                errors["source"] = (
+                    "Manual transitions require an actor and no attendance submission."
+                )
+        if errors:
+            raise ValidationError(errors)
+
+    def __str__(self) -> str:
+        return (
+            f"{self.member}: {self.get_old_status_display()} → "
+            f"{self.get_new_status_display()}"
+        )
 
 
 class AssignmentEmailStatus(models.TextChoices):

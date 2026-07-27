@@ -469,12 +469,16 @@ This is the core value proposition of Oikos — build it carefully.
 - Run synchronously right after each bulk attendance submission — no Celery/async needed at MVP data volumes
 - Count only explicit `present=false` attendance records. Dates with no submitted record for the member do not count toward the absence streak.
 - Continue storing attendance for inactive members, but leave their status `Inactive` and suppress At-Risk/Critical transitions and alerts until they are explicitly reactivated.
-- Log every status transition (member, old_status, new_status, changed_at) so Phase 5 reporting can show "who changed status this week"
+- Explicit reactivation sets the member to Active and starts a fresh absence streak from meetings after reactivation; attendance recorded during the inactive period remains historical but does not immediately reverse the reactivation.
+- Transfer does not reset the person-level At-Risk/Critical streak. Attendance remains chronological across historical Cell Memberships; only first-timer retention restarts on reassignment.
+- Log every automated or manual status transition with member, old/new status, source, triggering attendance submission or acting user, and changed_at so Phase 5 reporting can show "who changed status this week"
 
 **Acceptance criteria:**
 - Given a seeded sequence of attendance records, computed status matches the 3-record/6-record absence rule exactly — cover with parametrized tests, since this logic is easy to get off-by-one wrong
 - Missing attendance submissions do not advance an absence streak; tests must distinguish an explicit absence from no record
 - A member who returns after being At-Risk or Critical is correctly reset to Active on their next present record
+- Inactive attendance creates no automated status transition; reactivation starts a fresh post-reactivation streak
+- A transfer preserves the member's existing absence streak across cells
 - Status transition log correctly reflects every change, in order
 
 **Gate:** ✅ Required before 4.3 and before frontend chunk 4.2.

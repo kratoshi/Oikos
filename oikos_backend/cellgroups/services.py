@@ -26,6 +26,8 @@ from .models import (
     CellMembership,
     CellMemberSource,
     CellMemberStatus,
+    MemberStatusTransition,
+    MemberStatusTransitionSource,
     MembershipEndReason,
 )
 
@@ -79,6 +81,119 @@ def _validate_present_member_ids(present_member_ids, memberships):
             }
         )
     return set(present_member_ids)
+
+
+def _apply_member_status(
+    *,
+    member,
+    new_status,
+    source,
+    attendance_submission=None,
+    changed_by=None,
+    changed_at=None,
+):
+    if new_status not in CellMemberStatus.values:
+        raise ValidationError({"status": "Select a valid member status."})
+    if member.status == new_status:
+        return member, None
+
+    changed_at = changed_at or timezone.now()
+    old_status = member.status
+    CellMember.objects.filter(pk=member.pk).update(
+        status=new_status,
+        status_updated_at=changed_at,
+        updated_at=changed_at,
+    )
+    member.status = new_status
+    member.status_updated_at = changed_at
+    member.updated_at = changed_at
+    transition = MemberStatusTransition(
+        member=member,
+        old_status=old_status,
+        new_status=new_status,
+        source=source,
+        attendance_submission=attendance_submission,
+        changed_by=changed_by,
+        changed_at=changed_at,
+    )
+    transition.full_clean()
+    transition.save()
+    return member, transition
+
+
+@transaction.atomic
+def change_member_status_manually(
+    *,
+    member,
+    new_status,
+    changed_by,
+    changed_at=None,
+):
+    if new_status not in {
+        CellMemberStatus.ACTIVE,
+        CellMemberStatus.INACTIVE,
+    }:
+        raise ValidationError(
+            {"status": "Only Active and Inactive may be selected manually."}
+        )
+    member = CellMember.objects.select_for_update().get(pk=member.pk)
+    return _apply_member_status(
+        member=member,
+        new_status=new_status,
+        source=MemberStatusTransitionSource.MANUAL,
+        changed_by=changed_by,
+        changed_at=changed_at,
+    )
+
+
+@transaction.atomic
+def recompute_member_status(*, member, attendance_submission):
+    member_id = member.pk if isinstance(member, CellMember) else member
+    member = CellMember.objects.select_for_update().get(pk=member_id)
+    if member.status == CellMemberStatus.INACTIVE:
+        return member, None
+
+    latest_reactivation = (
+        member.status_transitions.filter(
+            source=MemberStatusTransitionSource.MANUAL,
+            old_status=CellMemberStatus.INACTIVE,
+            new_status=CellMemberStatus.ACTIVE,
+        )
+        .order_by("-changed_at", "-id")
+        .first()
+    )
+    records = AttendanceRecord.objects.filter(membership__member=member)
+    if latest_reactivation is not None:
+        records = records.filter(
+            submission__meeting_at__gt=latest_reactivation.changed_at
+        )
+    records = records.order_by(
+        "-submission__meeting_at",
+        "-submission_id",
+        "-id",
+    )
+
+    absence_streak = 0
+    for present in records.values_list("present", flat=True):
+        if present:
+            break
+        absence_streak += 1
+        if absence_streak >= 6:
+            break
+
+    if absence_streak >= 6:
+        new_status = CellMemberStatus.CRITICAL
+    elif absence_streak >= 3:
+        new_status = CellMemberStatus.AT_RISK
+    else:
+        new_status = CellMemberStatus.ACTIVE
+
+    return _apply_member_status(
+        member=member,
+        new_status=new_status,
+        source=MemberStatusTransitionSource.ATTENDANCE,
+        attendance_submission=attendance_submission,
+    )
 
 
 def attendance_snapshot(*, cell_group, meeting_date, now=None):
@@ -217,6 +332,16 @@ def submit_cell_attendance(
             record.save(update_fields=("present", "recorded_by", "updated_at"))
         submission.last_updated_by = submitted_by
         submission.save(update_fields=("last_updated_by", "updated_at"))
+
+    member_ids = {
+        membership.member_id
+        for membership in memberships
+    }
+    for member_id in sorted(member_ids):
+        recompute_member_status(
+            member=member_id,
+            attendance_submission=submission,
+        )
 
     return attendance_snapshot(
         cell_group=cell_group,
