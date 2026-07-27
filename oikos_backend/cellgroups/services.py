@@ -1,7 +1,10 @@
+from datetime import datetime
+
 from django.conf import settings
 from django.core.exceptions import ValidationError
 from django.core.mail import EmailMultiAlternatives
 from django.db import transaction
+from django.db.models import Q
 from django.template.loader import render_to_string
 from django.utils import timezone
 
@@ -16,6 +19,8 @@ from followup.models import FollowUpStage
 from .models import (
     AssignmentEmail,
     AssignmentEmailStatus,
+    AttendanceRecord,
+    AttendanceSubmission,
     CellGroup,
     CellMember,
     CellMembership,
@@ -27,6 +32,197 @@ from .models import (
 
 def _normalize_text(value):
     return value.strip() if isinstance(value, str) else value
+
+
+def _validate_attendance_date(meeting_date, *, now=None):
+    now = now or timezone.now()
+    if meeting_date > timezone.localdate(now):
+        raise ValidationError(
+            {"meeting_date": "Attendance cannot be submitted for a future date."}
+        )
+
+
+def _meeting_at(cell_group, meeting_date):
+    naive_value = datetime.combine(meeting_date, cell_group.meeting_time)
+    return timezone.make_aware(naive_value, timezone.get_current_timezone())
+
+
+def _memberships_at_meeting(cell_group, meeting_at, *, lock=False):
+    queryset = (
+        CellMembership.objects.filter(
+            cell_group=cell_group,
+            started_at__lte=meeting_at,
+        )
+        .filter(Q(ended_at__isnull=True) | Q(ended_at__gt=meeting_at))
+        .select_related("member", "cell_group")
+        .order_by("member__name", "member_id", "id")
+    )
+    if lock:
+        queryset = queryset.select_for_update()
+    return queryset
+
+
+def _validate_present_member_ids(present_member_ids, memberships):
+    if len(present_member_ids) != len(set(present_member_ids)):
+        raise ValidationError(
+            {"present_member_ids": "Member IDs must be unique."}
+        )
+    roster_ids = {membership.member_id for membership in memberships}
+    unknown_ids = set(present_member_ids) - roster_ids
+    if unknown_ids:
+        raise ValidationError(
+            {
+                "present_member_ids": (
+                    "Every present member must belong to this Cell Group at "
+                    "the meeting time."
+                )
+            }
+        )
+    return set(present_member_ids)
+
+
+def attendance_snapshot(*, cell_group, meeting_date, now=None):
+    now = now or timezone.now()
+    _validate_attendance_date(meeting_date, now=now)
+    submission = (
+        AttendanceSubmission.objects.filter(
+            cell_group=cell_group,
+            meeting_date=meeting_date,
+        )
+        .select_related("cell_group", "submitted_by", "last_updated_by")
+        .first()
+    )
+    if submission is None:
+        meeting_at = _meeting_at(cell_group, meeting_date)
+        memberships = list(_memberships_at_meeting(cell_group, meeting_at))
+        return {
+            "id": None,
+            "cell_group_id": cell_group.pk,
+            "meeting_date": meeting_date,
+            "submitted": False,
+            "first_submitted_at": None,
+            "updated_at": None,
+            "editable_until": None,
+            "is_editable": True,
+            "records": [
+                {
+                    "membership_id": membership.pk,
+                    "member_id": membership.member_id,
+                    "member_name": membership.member.name,
+                    "member_status": membership.member.status,
+                    "member_source": membership.member.source,
+                    "present": None,
+                }
+                for membership in memberships
+            ],
+        }
+
+    records = (
+        submission.records.select_related("membership__member")
+        .order_by("membership__member__name", "membership__member_id", "id")
+    )
+    return {
+        "id": submission.pk,
+        "cell_group_id": submission.cell_group_id,
+        "meeting_date": submission.meeting_date,
+        "submitted": True,
+        "first_submitted_at": submission.first_submitted_at,
+        "updated_at": submission.updated_at,
+        "editable_until": submission.correction_deadline,
+        "is_editable": now <= submission.correction_deadline,
+        "records": [
+            {
+                "membership_id": record.membership_id,
+                "member_id": record.membership.member_id,
+                "member_name": record.membership.member.name,
+                "member_status": record.membership.member.status,
+                "member_source": record.membership.member.source,
+                "present": record.present,
+            }
+            for record in records
+        ],
+    }
+
+
+@transaction.atomic
+def submit_cell_attendance(
+    *,
+    cell_group,
+    meeting_date,
+    present_member_ids,
+    submitted_by,
+    now=None,
+):
+    now = now or timezone.now()
+    _validate_attendance_date(meeting_date, now=now)
+    cell_group = CellGroup.objects.select_for_update().get(pk=cell_group.pk)
+    submission = (
+        AttendanceSubmission.objects.select_for_update()
+        .filter(cell_group=cell_group, meeting_date=meeting_date)
+        .first()
+    )
+    created = submission is None
+
+    if submission is None:
+        meeting_at = _meeting_at(cell_group, meeting_date)
+        memberships = list(
+            _memberships_at_meeting(cell_group, meeting_at, lock=True)
+        )
+        present_ids = _validate_present_member_ids(
+            present_member_ids,
+            memberships,
+        )
+        submission = AttendanceSubmission(
+            cell_group=cell_group,
+            meeting_date=meeting_date,
+            meeting_at=meeting_at,
+            submitted_by=submitted_by,
+            last_updated_by=submitted_by,
+        )
+        submission.full_clean()
+        submission.save()
+        for membership in memberships:
+            record = AttendanceRecord(
+                submission=submission,
+                membership=membership,
+                present=membership.member_id in present_ids,
+                recorded_by=submitted_by,
+            )
+            record.full_clean()
+            record.save()
+    else:
+        if now > submission.correction_deadline:
+            raise ValidationError(
+                {
+                    "meeting_date": (
+                        "Attendance can no longer be corrected because the "
+                        "seven-day correction window has closed."
+                    )
+                }
+            )
+        records = list(
+            submission.records.select_for_update().select_related(
+                "membership__member"
+            )
+        )
+        memberships = [record.membership for record in records]
+        present_ids = _validate_present_member_ids(
+            present_member_ids,
+            memberships,
+        )
+        for record in records:
+            record.present = record.membership.member_id in present_ids
+            record.recorded_by = submitted_by
+            record.full_clean()
+            record.save(update_fields=("present", "recorded_by", "updated_at"))
+        submission.last_updated_by = submitted_by
+        submission.save(update_fields=("last_updated_by", "updated_at"))
+
+    return attendance_snapshot(
+        cell_group=cell_group,
+        meeting_date=meeting_date,
+        now=now,
+    ), created
 
 
 @transaction.atomic

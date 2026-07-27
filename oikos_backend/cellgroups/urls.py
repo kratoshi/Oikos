@@ -4,6 +4,7 @@ from .views import (
     AssignAreaLeaderView,
     AssignCellLeaderView,
     AssignFirstTimerView,
+    CellGroupAttendanceView,
     CellGroupDetailView,
     CellGroupListCreateView,
     CellGroupMembersView,
@@ -39,6 +40,11 @@ urlpatterns = [
         "<int:cell_group_id>/members/",
         CellGroupMembersView.as_view(),
         name="members",
+    ),
+    path(
+        "<int:cell_group_id>/attendance/",
+        CellGroupAttendanceView.as_view(),
+        name="attendance",
     ),
     path(
         "<int:cell_group_id>/assign-first-timer/",

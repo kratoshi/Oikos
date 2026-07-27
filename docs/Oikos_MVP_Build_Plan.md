@@ -24,7 +24,7 @@ The following decisions are confirmed for the MVP:
 - **Follow-up pipeline stages:** New → Contacted → Visited/Called → Assigned to Cell → Integrated → Inactive/Lost
 - **Overdue follow-up:** a record is overdue once it has spent 7 full days in either the `New` or `Contacted` stage. Stage age is measured from the time the record entered its current stage, not from the last note or unrelated edit.
 - **First Timer → Member conversion:** once a `FollowUpRecord` reaches `Integrated`, that person is treated as a regular Cell Member going forward — no longer surfaced as a "First Timer" in cell-facing UI or ongoing member reporting. The original FirstTimer/FollowUp record is retained for historical pipeline analytics only, not shown in day-to-day cell views.
-- **First-timer retention:** an assigned first-timer is considered retained when they are recorded present at each of the first four chronologically submitted cell meetings after assignment. Retention remains pending until four meeting records exist; an absence in that four-meeting sequence means the person does not satisfy this MVP retention measure. Reassigning the first-timer to another cell starts a new retention window; the previous cell's meeting history remains preserved but does not count toward the new four-meeting sequence.
+- **First-timer retention:** an assigned first-timer is considered retained once they are recorded present at a minimum of 50% of any four consecutive, chronologically submitted cell meetings after assignment. Every submitted regular, special, or makeup meeting counts independently. Until a qualifying rolling four-meeting window exists, the person remains not retained; once achieved, retention is permanent for that assignment epoch. Reassigning the first-timer to another cell starts a new retention window, while the previous cell's meeting history remains preserved and visible to the new cell ministry leadership.
 - **Member status states:** Active → At-Risk (3 consecutive submitted absence records) → Critical (6 consecutive submitted absence records). Only explicitly submitted absence records count; a week or meeting with no submitted attendance record is not inferred as an absence. Any recorded presence resets a member back to Active.
 - **Inactive members:** inactive members remain on their cell roster and retain their history so that leaders can reactivate them later.
 - **Status-change alerts:** whenever a Cell Member's status changes to At-Risk or Critical, the Cell Leader, the Area Leader assigned to that cell, and all Coordinators/Admins are alerted (in-app + email) so follow-up can happen quickly. If one user is both Cell Leader and Area Leader for that cell, they receive one deduplicated notification/email, not two.
@@ -444,14 +444,19 @@ This is the core value proposition of Oikos — build it carefully.
 
 ### Backend chunk 4.1 — Attendance model & API
 **Work:**
-- `AttendanceRecord` model: FK to `CellMember`, meeting_date, present (boolean), recorded_by
+- `AttendanceSubmission` model: one immutable meeting identity per Cell Group and meeting date, with the meeting-time snapshot, initial submitter/time, and latest correcting user/time. Regular, special, and makeup dates are all accepted; future dates are rejected.
+- `AttendanceRecord` model: FK to the meeting submission and the member's applicable historical `CellMembership`, present (boolean), recorded_by, created_at, and updated_at. The membership link preserves the original cell/assignment context through transfers while allowing current leaders to read the member's earlier care history.
 - Implement the `CanViewFirstTimerCellActivity` access predicate against the real linked member/cell relationships; response-window enforcement remains in chunk 4.3
-- `POST /api/cellgroups/{id}/attendance/` — bulk submit attendance for a given meeting date (accepts a list of member IDs + present/absent)
+- `POST /api/cellgroups/{id}/attendance/` — bulk submit attendance for a given meeting date using the present member IDs. Every member on that cell's roster at the meeting time receives a record, and omitted members are explicitly recorded absent. Inactive members remain part of the roster and continue receiving attendance records without having their `Inactive` status changed by the Phase 4.2 status engine.
 - `GET /api/cellgroups/{id}/attendance/?date=` — retrieve attendance for a specific date
+- Admin/Coordinator may view, submit, and correct attendance church-wide; Cell Leaders may do so for every cell they lead; Area Leaders may do so throughout their supervised cells.
+- Corrections replace the complete meeting snapshot and are accepted only through seven days after the initial submission. The correction window never resets, including for Admins.
 
 **Acceptance criteria:**
-- Submitting attendance for a date that already has records updates rather than duplicates
-- Cell Leaders can submit attendance for every cell they lead; Area Leaders can submit it for every cell they supervise (permission-tested)
+- Submitting attendance for a date that already has records within the correction window updates rather than duplicates; later corrections are rejected
+- A missing submission remains distinguishable from an explicit absence, while an actual submission records every omitted roster member absent
+- Historical submissions resolve the roster at the meeting time, do not mark people who joined later absent, and preserve the original Cell Membership context after transfer
+- Cell Leaders can submit attendance for every cell they lead; Area Leaders can submit it for every cell they supervise; Admin/Coordinator can submit for every cell (permission-tested)
 
 **Gate:** ✅ Required before 4.2.
 
@@ -463,6 +468,7 @@ This is the core value proposition of Oikos — build it carefully.
   - **Any recorded presence resets the streak and returns status to Active**
 - Run synchronously right after each bulk attendance submission — no Celery/async needed at MVP data volumes
 - Count only explicit `present=false` attendance records. Dates with no submitted record for the member do not count toward the absence streak.
+- Continue storing attendance for inactive members, but leave their status `Inactive` and suppress At-Risk/Critical transitions and alerts until they are explicitly reactivated.
 - Log every status transition (member, old_status, new_status, changed_at) so Phase 5 reporting can show "who changed status this week"
 
 **Acceptance criteria:**
@@ -475,9 +481,10 @@ This is the core value proposition of Oikos — build it carefully.
 
 ### Backend chunk 4.3 — Welfare check-in model & API
 **Work:**
-- `CareCheckIn` model: FK to `CellMember`, `checked_in_by` (FK to User), check_in_date, notes (text), `member_status_at_time` (snapshot of the member's status when the check-in was logged)
+- `CareCheckIn` model: FK to the applicable `CellMembership`, `checked_in_by` (FK to User), check_in_date, notes (text), `member_status_at_time` (snapshot of the member's status when the check-in was logged), plus auditable soft-deletion metadata
 - `POST /api/cellmembers/{id}/checkins/` — log a check-in (Coordinator/Admin, the assigned Cell Leader, or the Area Leader supervising that member's cell)
 - `GET /api/cellmembers/{id}/checkins/` — check-in history for that member
+- Check-in dates cannot be in the future. A check-in may be edited only by its creator while the member remains in that user's current cell scope. New leaders may read earlier history but cannot alter it; previous leaders lose read/edit access after transfer. Only Admins may soft-delete a check-in.
 - `GET /api/firsttimers/{id}/cell-activity/` — read-only attendance, status, and welfare check-in activity for the linked CellMember. Admin/Coordinator and the relevant Cell/Area Leader may access it within their normal scope; the Membership Lead response is capped at the first four submitted post-assignment meetings and never exposes later cell activity.
 - Enforce the Membership Lead's four-submitted-meeting window in the endpoint queryset/serializer after object permission succeeds; permission alone must never be treated as response filtering
 
@@ -493,7 +500,7 @@ This is the core value proposition of Oikos — build it carefully.
 **Work:**
 - `Notification` model: recipient (FK to User), cell_member (FK to CellMember), notification_type (`status_at_risk` / `status_critical`), message, is_read, created_at
 - Triggered inside the status engine (chunk 4.2), only on an actual transition into At-Risk or Critical (not on every recompute) — recipients are the member's Cell Leader, the Area Leader assigned to that cell, and every user with role Coordinator or Admin; recipients are deduplicated by user before records/emails are created
-- Email sent alongside the in-app notification using Django's email backend, synchronously — acceptable at MVP volumes; revisit with Celery only if this becomes a real bottleneck
+- Persist a retryable email-outbox row alongside each in-app notification. Start delivery synchronously after the attendance/status transaction commits; a provider failure records the failed attempt for retry and never rolls back attendance, status changes, or in-app notifications.
 - `GET /api/notifications/` — current user's notifications, most recent first
 - `PATCH /api/notifications/{id}/` — mark as read
 
@@ -502,6 +509,7 @@ This is the core value proposition of Oikos — build it carefully.
 - A member crossing into Critical generates a fresh notification (does not silently reuse the At-Risk one)
 - A member recovering to Active does not generate a new alert (out of scope for MVP — flag as a stretch item if wanted)
 - Cell Leader/Area Leader on an unrelated cell receives nothing
+- Email delivery failure leaves the status change and in-app notification committed exactly once and exposes a retryable failed outbox entry
 
 **Gate:** ✅ Required before frontend chunk 4.4.
 
@@ -565,14 +573,14 @@ This is the core value proposition of Oikos — build it carefully.
   - At-Risk and Critical member counts, both church-wide and broken down per cell
   - Members who changed status this week (newly At-Risk, newly Critical, recovered to Active)
   - Welfare check-in completion rate — % of currently At-Risk/Critical members who've had a check-in logged in the last 2 weeks (this surfaces leaders who need support, not just members who do)
-  - First-timer-specific retention — among assigned first-timers whose first four post-assignment cell meetings have been submitted, the percentage recorded present at all four; report incomplete four-meeting sequences as pending rather than retained/not retained
+  - First-timer-specific retention — the percentage of assigned first-timers who have reached at least 50% attendance in any rolling four-consecutive-meeting window within their current assignment epoch; reassignment restarts the calculation, and a person remains not retained until a qualifying window is achieved
 - **Role-scoped results, same endpoint:** Coordinator/Admin get church-wide figures; Area Leader gets figures scoped to only their assigned cells; Membership Lead gets the first-timer/follow-up metrics only (no cell-level aggregate attendance/status data). Membership Leads can still open a specific first-timer's read-only cell activity, capped at that person's first four submitted post-assignment meetings. Scope is enforced server-side based on the requesting user's role, not left to the frontend to filter.
 
 **Acceptance criteria:**
 - Endpoint returns correct figures verified against seeded test data covering every metric above
 - An Area Leader's response never includes data from cells they aren't assigned to (permission-tested, not just UI-hidden)
 - A Membership Lead's summary response never includes cell-level aggregate attendance/status figures; person-level activity is exposed only through the separately permissioned first-timer detail flow and is capped at the first four submitted post-assignment meetings
-- Retention tests cover retained (present at all four), not retained (at least one submitted absence), and pending (fewer than four submitted post-assignment meetings)
+- Retention tests cover the rolling threshold exactly: retained once any four consecutive meetings contain at least two presences, not retained before a qualifying window exists, and a fresh calculation after reassignment
 - Response time acceptable for expected data volume (a few thousand records) — no N+1 query issues (verify with Django Debug Toolbar or `assertNumQueries` in tests)
 
 **Gate:** ✅ Required before frontend chunk 5.1.

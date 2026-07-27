@@ -277,22 +277,27 @@ Companion checklist for [Oikos_MVP_Build_Plan.md](./Oikos_MVP_Build_Plan.md). Th
 
 ### Backend
 
-- [ ] **Backend 4.1 — Attendance model and API**
-  - [ ] Implement `AttendanceRecord` and bulk attendance submission.
-  - [ ] Implement `CanViewFirstTimerCellActivity` against the linked first-timer member and cell relationships.
-  - [ ] Implement retrieval by cell and meeting date.
-  - [ ] Update existing records instead of creating duplicates.
-  - [ ] Enforce submission permissions across all cells personally led by a Cell/Area Leader.
+- [x] **Backend 4.1 — Attendance model and API**
+  - [x] Implement `AttendanceSubmission`, transfer-aware `AttendanceRecord`, and bulk complete-roster attendance submission.
+  - [x] Record every omitted roster member absent, including inactive members, without retroactively including members who joined after the meeting.
+  - [x] Allow regular, special, and makeup meetings while rejecting future dates.
+  - [x] Enforce the seven-day correction window from the initial submission without resetting it.
+  - [x] Implement `CanViewFirstTimerCellActivity` against the linked first-timer member and cell relationships.
+  - [x] Implement retrieval by cell and meeting date with missing submissions distinct from explicit absences.
+  - [x] Update existing records instead of creating duplicates.
+  - [x] Enforce church-wide Admin/Coordinator access and submission permissions across all cells personally led or supervised by a Cell/Area Leader.
 
 - [ ] **Backend 4.2 — At-Risk/Critical status engine**
   - [ ] Compute Active, At-Risk, and Critical from explicit submitted records.
   - [ ] Apply the 3-absence and 6-absence thresholds exactly.
   - [ ] Ensure missing submissions do not count as absences.
   - [ ] Reset a returning member to Active after a recorded presence.
+  - [ ] Keep inactive members `Inactive` while continuing to store their attendance, and suppress their status alerts until explicit reactivation.
   - [ ] Record every status transition in order.
 
 - [ ] **Backend 4.3 — Welfare check-in model and API**
-  - [ ] Implement `CareCheckIn`, creation, and chronological history.
+  - [ ] Implement transfer-aware `CareCheckIn`, creation, chronological history, creator-only scoped editing, and Admin-only auditable soft deletion.
+  - [ ] Reject future check-in dates.
   - [ ] Snapshot member status when each check-in is logged.
   - [ ] Enforce cell-scoped read/write permissions.
   - [ ] Implement read-only first-timer cell activity access.
@@ -304,6 +309,7 @@ Companion checklist for [Oikos_MVP_Build_Plan.md](./Oikos_MVP_Build_Plan.md). Th
   - [ ] Notify each unique Cell Leader, Area Leader, Coordinator, and Admin once; deduplicate a user who holds both cell and area responsibility.
   - [ ] Prevent duplicate alerts during unchanged recomputations.
   - [ ] Verify unrelated leaders receive no alert.
+  - [ ] Keep attendance, status transitions, and in-app notifications committed when email fails, with a retryable outbox entry.
 
 ### Frontend
 
@@ -342,7 +348,7 @@ Companion checklist for [Oikos_MVP_Build_Plan.md](./Oikos_MVP_Build_Plan.md). Th
   - [ ] Implement the single summary endpoint and all defined metrics.
   - [ ] Calculate overdue follow-ups using the 7-day rule.
   - [ ] Calculate attendance, status, status-transition, and check-in metrics.
-  - [ ] Classify first-timer retention as retained, not retained, or pending from the first four meetings.
+  - [ ] Classify first-timer retention from the rolling 50%-of-four-meetings rule within the current assignment epoch.
   - [ ] Enforce Coordinator/Admin, Area Leader, and Membership Lead response scopes server-side.
   - [ ] Verify figures against seeded data and eliminate N+1 queries.
 

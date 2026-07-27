@@ -5,7 +5,9 @@ from .access import (
     can_assign_cell_leader,
     can_bulk_transfer,
     can_create_cell_group,
+    can_manage_attendance,
     can_manage_roster,
+    can_view_first_timer_cell_activity,
     can_view_roster,
 )
 
@@ -33,6 +35,24 @@ class CanManageCellRoster(CanViewCellRoster):
 
     def has_object_permission(self, request, view, cell_group):
         return can_manage_roster(request.user, cell_group)
+
+
+class CanManageCellAttendance(CanViewCellRoster):
+    message = "You do not have permission to manage this Cell Group's attendance."
+
+    def has_object_permission(self, request, view, cell_group):
+        return can_manage_attendance(request.user, cell_group)
+
+
+class CanViewFirstTimerCellActivity(BasePermission):
+    message = "You do not have permission to view this first-timer's cell activity."
+
+    def has_permission(self, request, view):
+        user = request.user
+        return bool(user and user.is_authenticated and user.is_active)
+
+    def has_object_permission(self, request, view, first_timer):
+        return can_view_first_timer_cell_activity(request.user, first_timer)
 
 
 class CanBulkTransferMembers(CanViewCellRoster):

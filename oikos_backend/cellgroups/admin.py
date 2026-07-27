@@ -1,6 +1,13 @@
 from django.contrib import admin
 
-from .models import AssignmentEmail, CellGroup, CellMember, CellMembership
+from .models import (
+    AssignmentEmail,
+    AttendanceRecord,
+    AttendanceSubmission,
+    CellGroup,
+    CellMember,
+    CellMembership,
+)
 
 
 @admin.register(CellGroup)
@@ -54,6 +61,63 @@ class CellMembershipAdmin(admin.ModelAdmin):
     search_fields = ("member__name", "member__phone", "cell_group__name")
     autocomplete_fields = ("member", "cell_group", "ended_by")
     readonly_fields = ("created_at",)
+
+
+@admin.register(AttendanceSubmission)
+class AttendanceSubmissionAdmin(admin.ModelAdmin):
+    list_display = (
+        "cell_group",
+        "meeting_date",
+        "submitted_by",
+        "first_submitted_at",
+        "last_updated_by",
+        "updated_at",
+    )
+    list_filter = ("meeting_date", "cell_group")
+    search_fields = (
+        "cell_group__name",
+        "submitted_by__username",
+        "last_updated_by__username",
+    )
+    autocomplete_fields = ("cell_group", "submitted_by", "last_updated_by")
+    readonly_fields = ("first_submitted_at", "updated_at")
+
+
+@admin.register(AttendanceRecord)
+class AttendanceRecordAdmin(admin.ModelAdmin):
+    list_display = (
+        "member_name",
+        "cell_group_name",
+        "meeting_date",
+        "present",
+        "recorded_by",
+        "updated_at",
+    )
+    list_filter = (
+        "present",
+        "submission__meeting_date",
+        "submission__cell_group",
+    )
+    search_fields = (
+        "membership__member__name",
+        "membership__member__phone",
+        "submission__cell_group__name",
+        "recorded_by__username",
+    )
+    autocomplete_fields = ("submission", "membership", "recorded_by")
+    readonly_fields = ("created_at", "updated_at")
+
+    @admin.display(description="Member", ordering="membership__member__name")
+    def member_name(self, obj):
+        return obj.membership.member
+
+    @admin.display(description="Cell Group", ordering="submission__cell_group")
+    def cell_group_name(self, obj):
+        return obj.submission.cell_group
+
+    @admin.display(description="Meeting date", ordering="submission__meeting_date")
+    def meeting_date(self, obj):
+        return obj.submission.meeting_date
 
 
 @admin.register(AssignmentEmail)

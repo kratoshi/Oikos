@@ -23,6 +23,7 @@ from .permissions import (
     CanAssignCellLeader,
     CanBulkTransferMembers,
     CanCreateCellGroup,
+    CanManageCellAttendance,
     CanManageCellRoster,
     CanViewCellRoster,
 )
@@ -31,6 +32,8 @@ from .serializers import (
     AssignCellLeaderSerializer,
     AssignFirstTimerSerializer,
     AssignmentResultSerializer,
+    AttendanceQuerySerializer,
+    AttendanceSubmissionSerializer,
     BasicCellGroupSerializer,
     BulkTransferMembersSerializer,
     CellGroupSerializer,
@@ -38,6 +41,7 @@ from .serializers import (
     CreateCellGroupSerializer,
     CreateExistingCellMemberSerializer,
     LeadershipOptionSerializer,
+    SubmitAttendanceSerializer,
     TransferResultSerializer,
     UpdateCellMemberStatusSerializer,
 )
@@ -45,9 +49,11 @@ from .services import (
     assign_cell_group_area_leader,
     assign_cell_group_leader,
     assign_first_timer_to_cell,
+    attendance_snapshot,
     create_cell_group,
     create_existing_cell_member,
     integrate_first_timer,
+    submit_cell_attendance,
     transfer_members_to_cell,
 )
 
@@ -238,6 +244,57 @@ class CellGroupMembersView(APIView):
         return Response(
             CellMemberSerializer(member).data,
             status=status.HTTP_201_CREATED,
+        )
+
+
+class CellGroupAttendanceView(APIView):
+    permission_classes = [IsAuthenticated]
+
+    def get_cell_group(self, request):
+        cell_group = get_object_or_404(
+            cell_group_queryset(),
+            pk=self.kwargs["cell_group_id"],
+        )
+        permission = CanManageCellAttendance()
+        if not permission.has_object_permission(request, self, cell_group):
+            self.permission_denied(request, message=permission.message)
+        return cell_group
+
+    def get(self, request, cell_group_id):
+        cell_group = self.get_cell_group(request)
+        query = AttendanceQuerySerializer(data=request.query_params)
+        query.is_valid(raise_exception=True)
+        try:
+            snapshot = attendance_snapshot(
+                cell_group=cell_group,
+                meeting_date=query.validated_data["date"],
+            )
+        except DjangoValidationError as error:
+            raise_api_validation(error)
+        return Response(AttendanceSubmissionSerializer(snapshot).data)
+
+    def post(self, request, cell_group_id):
+        cell_group = self.get_cell_group(request)
+        serializer = SubmitAttendanceSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        try:
+            snapshot, created = submit_cell_attendance(
+                cell_group=cell_group,
+                meeting_date=serializer.validated_data["meeting_date"],
+                present_member_ids=serializer.validated_data[
+                    "present_member_ids"
+                ],
+                submitted_by=request.user,
+            )
+        except DjangoValidationError as error:
+            raise_api_validation(error)
+        return Response(
+            AttendanceSubmissionSerializer(snapshot).data,
+            status=(
+                status.HTTP_201_CREATED
+                if created
+                else status.HTTP_200_OK
+            ),
         )
 
 

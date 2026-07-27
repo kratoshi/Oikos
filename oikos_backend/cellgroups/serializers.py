@@ -267,3 +267,44 @@ class TransferResultSerializer(serializers.Serializer):
         read_only=True,
         allow_null=True,
     )
+
+
+class AttendanceQuerySerializer(StrictFieldsSerializer):
+    date = serializers.DateField(required=True)
+
+
+class SubmitAttendanceSerializer(StrictFieldsSerializer):
+    meeting_date = serializers.DateField()
+    present_member_ids = serializers.ListField(
+        child=serializers.IntegerField(min_value=1),
+        allow_empty=True,
+    )
+
+    def validate_present_member_ids(self, value):
+        if len(value) != len(set(value)):
+            raise serializers.ValidationError("Member IDs must be unique.")
+        return value
+
+
+class AttendanceRecordSerializer(serializers.Serializer):
+    membership_id = serializers.IntegerField(read_only=True)
+    member_id = serializers.IntegerField(read_only=True)
+    member_name = serializers.CharField(read_only=True)
+    member_status = serializers.CharField(read_only=True)
+    member_source = serializers.CharField(read_only=True)
+    present = serializers.BooleanField(read_only=True, allow_null=True)
+
+
+class AttendanceSubmissionSerializer(serializers.Serializer):
+    id = serializers.IntegerField(read_only=True, allow_null=True)
+    cell_group_id = serializers.IntegerField(read_only=True)
+    meeting_date = serializers.DateField(read_only=True)
+    submitted = serializers.BooleanField(read_only=True)
+    first_submitted_at = serializers.DateTimeField(
+        read_only=True,
+        allow_null=True,
+    )
+    updated_at = serializers.DateTimeField(read_only=True, allow_null=True)
+    editable_until = serializers.DateTimeField(read_only=True, allow_null=True)
+    is_editable = serializers.BooleanField(read_only=True)
+    records = AttendanceRecordSerializer(many=True, read_only=True)

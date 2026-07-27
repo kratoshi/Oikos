@@ -1,3 +1,5 @@
+from datetime import timedelta
+
 from django.conf import settings
 from django.core.exceptions import ValidationError
 from django.core.validators import MinValueValidator
@@ -333,6 +335,115 @@ class CellMembership(models.Model):
 
     def __str__(self) -> str:
         return f"{self.member} — {self.cell_group}"
+
+
+class AttendanceSubmission(models.Model):
+    cell_group = models.ForeignKey(
+        CellGroup,
+        on_delete=models.PROTECT,
+        related_name="attendance_submissions",
+    )
+    meeting_date = models.DateField()
+    meeting_at = models.DateTimeField()
+    submitted_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.PROTECT,
+        related_name="submitted_cell_attendance",
+    )
+    first_submitted_at = models.DateTimeField(auto_now_add=True)
+    last_updated_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.PROTECT,
+        related_name="corrected_cell_attendance",
+    )
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ("-meeting_date", "-id")
+        constraints = [
+            models.UniqueConstraint(
+                fields=("cell_group", "meeting_date"),
+                name="attendance_submission_cell_date_unique",
+            ),
+        ]
+        indexes = [
+            models.Index(fields=("first_submitted_at",)),
+        ]
+
+    @property
+    def correction_deadline(self):
+        return self.first_submitted_at + timedelta(days=7)
+
+    def clean(self):
+        super().clean()
+        if (
+            self.meeting_at
+            and timezone.localtime(self.meeting_at).date() != self.meeting_date
+        ):
+            raise ValidationError(
+                {"meeting_at": "Meeting time must fall on the meeting date."}
+            )
+
+    def __str__(self) -> str:
+        return f"{self.cell_group} — {self.meeting_date}"
+
+
+class AttendanceRecord(models.Model):
+    submission = models.ForeignKey(
+        AttendanceSubmission,
+        on_delete=models.CASCADE,
+        related_name="records",
+    )
+    membership = models.ForeignKey(
+        CellMembership,
+        on_delete=models.PROTECT,
+        related_name="attendance_records",
+    )
+    present = models.BooleanField()
+    recorded_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.PROTECT,
+        related_name="recorded_cell_attendance",
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ("membership__member__name", "id")
+        constraints = [
+            models.UniqueConstraint(
+                fields=("submission", "membership"),
+                name="attendance_record_submission_membership_unique",
+            ),
+        ]
+        indexes = [
+            models.Index(fields=("membership", "created_at")),
+            models.Index(fields=("present", "created_at")),
+        ]
+
+    def clean(self):
+        super().clean()
+        if (
+            self.submission_id
+            and self.membership_id
+            and self.submission.cell_group_id != self.membership.cell_group_id
+        ):
+            raise ValidationError(
+                {
+                    "membership": (
+                        "Attendance membership must belong to the submitted "
+                        "Cell Group."
+                    )
+                }
+            )
+
+    @property
+    def member(self):
+        return self.membership.member
+
+    def __str__(self) -> str:
+        state = "Present" if self.present else "Absent"
+        return f"{self.member} — {self.submission.meeting_date}: {state}"
 
 
 class AssignmentEmailStatus(models.TextChoices):
