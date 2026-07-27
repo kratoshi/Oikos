@@ -451,12 +451,15 @@ This is the core value proposition of Oikos — build it carefully.
 - `GET /api/cellgroups/{id}/attendance/?date=` — retrieve attendance for a specific date
 - Admin/Coordinator may view, submit, and correct attendance church-wide; Cell Leaders may do so for every cell they lead; Area Leaders may do so throughout their supervised cells.
 - Corrections replace the complete meeting snapshot and are accepted only through seven days after the initial submission. The correction window never resets, including for Admins.
+- Persist `CellMembership.retained_at` once a first-timer has at least two presences in any rolling four-meeting window within that assignment. Retention is permanent for that membership epoch; corrections never unset an achieved milestone, and a transfer starts with a new unretained membership.
+- Keep Cell Member, Cell Membership, Attendance Submission, and Attendance Record entries audit-only in Django Admin so status transitions, correction deadlines, retention, and alerts cannot be bypassed.
 
 **Acceptance criteria:**
 - Submitting attendance for a date that already has records within the correction window updates rather than duplicates; later corrections are rejected
 - A missing submission remains distinguishable from an explicit absence, while an actual submission records every omitted roster member absent
 - Historical submissions resolve the roster at the meeting time, do not mark people who joined later absent, and preserve the original Cell Membership context after transfer
 - Cell Leaders can submit attendance for every cell they lead; Area Leaders can submit it for every cell they supervise; Admin/Coordinator can submit for every cell (permission-tested)
+- Retention is not awarded before four records exist, is awarded at exactly two of four presences or any later qualifying rolling window, remains permanent after achievement, and restarts after transfer
 
 **Gate:** ✅ Required before 4.2.
 
@@ -489,22 +492,24 @@ This is the core value proposition of Oikos — build it carefully.
 - `POST /api/cellmembers/{id}/checkins/` — log a check-in (Coordinator/Admin, the assigned Cell Leader, or the Area Leader supervising that member's cell)
 - `GET /api/cellmembers/{id}/checkins/` — check-in history for that member
 - `PATCH /api/cellmembers/{id}/checkins/{check_in_id}/` — edit a check-in; `DELETE` on the same endpoint performs an Admin-only auditable soft deletion
-- Check-in dates cannot be in the future. A check-in may be edited only by its creator while the member remains in that user's current cell scope. New leaders may read earlier history but cannot alter it; previous leaders lose read/edit access after transfer. Only Admins may soft-delete a check-in.
+- `GET /api/cellmembers/{id}/activity/` — scoped member detail plus transfer-aware attendance, status transitions, retention state, and non-deleted welfare history for current Cell/Area leadership and church-wide Admin/Coordinator users
+- Check-in dates cannot be in the future or outside the attached Cell Membership period. A check-in may be edited only by its creator while the member remains in that user's current cell scope. New leaders may read earlier history but cannot alter it; previous leaders lose read/edit access after transfer. Only Admins may soft-delete a check-in.
 - `GET /api/firsttimers/{reference}/cell-activity/` — read-only attendance, status, and welfare check-in activity for the linked CellMember. Admin/Coordinator and the relevant Cell/Area Leader may access it within their normal scope; the Membership Lead response is capped at the first four submitted post-assignment meetings, reports status as of that boundary, and never exposes later cell activity.
-- Enforce the Membership Lead's four-submitted-meeting window in the endpoint queryset/serializer after object permission succeeds; permission alone must never be treated as response filtering
+- Enforce the Membership Lead's four-submitted-meeting window in the endpoint queryset/serializer after object permission succeeds; permission alone must never be treated as response filtering. Welfare entries created or edited after the fourth submission are excluded even when their stated check-in date is backdated.
 
 **Acceptance criteria:**
 - A check-in can be logged against any member regardless of current status — not restricted to At-Risk/Critical only, leaders may log a general welfare call too
 - Check-in history displays in chronological order with the logging user attributed
 - Cell Leaders can log/view check-ins for members of every cell they lead; Area Leaders receive the same write access throughout every supervised cell
 - Membership Lead access is person-scoped and returns at most the first four chronologically submitted post-assignment meetings and their related activity; it never exposes later activity or the wider cell roster
+- Existing-member and first-timer activity endpoints provide the combined timeline needed by member profiles and notification navigation, while previous leaders and pipeline-only roles cannot use the general member endpoint
 
 **Gate:** ✅ Required before frontend chunk 4.3.
 
 ### Backend chunk 4.4 — Status-change alerts
 **Work:**
 - `Notification` model: recipient (FK to User), cell_member (FK to CellMember), cell_group and status-transition context, notification_type (`status_at_risk` / `status_critical`), message, is_read, read_at, and created_at. A recipient/transition uniqueness constraint provides database-level duplicate protection.
-- Triggered inside the status engine (chunk 4.2), only on an actual transition into At-Risk or Critical (not on every recompute) — recipients are the member's active Cell Leader, active Area Leader assigned to that cell, and every active user with role Coordinator or Admin; recipients are deduplicated by user before records/emails are created.
+- Triggered inside the status engine (chunk 4.2), only on an actual transition into At-Risk or Critical (not on every recompute) — recipients are the active Cell Leader and Area Leader responsible for the member's current membership at transition time, plus every active user with role Coordinator or Admin. Recipients are deduplicated by user before records/emails are created; a backdated submission or correction from an earlier cell never alerts former leadership.
 - Persist a retryable `NotificationEmail` outbox row alongside each in-app notification. Start delivery synchronously after the attendance/status transaction commits; a provider failure records the failed attempt for retry and never rolls back attendance, status changes, or in-app notifications.
 - `GET /api/notifications/` — current user's notifications, most recent first, with an unread count and no other user's records
 - `PATCH /api/notifications/{id}/` with `{"is_read": true}` — idempotently mark the current user's notification as read
@@ -516,6 +521,7 @@ This is the core value proposition of Oikos — build it carefully.
 - A member recovering to Active does not generate a new alert (out of scope for MVP — flag as a stretch item if wanted); a later genuine transition back into At-Risk/Critical is a new event and generates a fresh alert
 - Cell Leader/Area Leader on an unrelated cell receives nothing
 - Email delivery failure leaves the status change and in-app notification committed exactly once and exposes a retryable failed outbox entry
+- Rendering/template failures receive the same failed-outbox treatment as provider failures instead of escaping the post-commit callback
 
 **Gate:** ✅ Required before frontend chunk 4.4.
 
@@ -579,14 +585,14 @@ This is the core value proposition of Oikos — build it carefully.
   - At-Risk and Critical member counts, both church-wide and broken down per cell
   - Members who changed status this week (newly At-Risk, newly Critical, recovered to Active)
   - Welfare check-in completion rate — % of currently At-Risk/Critical members who've had a check-in logged in the last 2 weeks (this surfaces leaders who need support, not just members who do)
-  - First-timer-specific retention — the percentage of assigned first-timers who have reached at least 50% attendance in any rolling four-consecutive-meeting window within their current assignment epoch; reassignment restarts the calculation, and a person remains not retained until a qualifying window is achieved
+  - First-timer-specific retention — the percentage of assigned first-timers whose current assignment has a persisted `retained_at` milestone after reaching at least 50% attendance in a rolling four-consecutive-meeting window; reassignment starts a fresh unretained epoch
 - **Role-scoped results, same endpoint:** Coordinator/Admin get church-wide figures; Area Leader gets figures scoped to only their assigned cells; Membership Lead gets the first-timer/follow-up metrics only (no cell-level aggregate attendance/status data). Membership Leads can still open a specific first-timer's read-only cell activity, capped at that person's first four submitted post-assignment meetings. Scope is enforced server-side based on the requesting user's role, not left to the frontend to filter.
 
 **Acceptance criteria:**
 - Endpoint returns correct figures verified against seeded test data covering every metric above
 - An Area Leader's response never includes data from cells they aren't assigned to (permission-tested, not just UI-hidden)
 - A Membership Lead's summary response never includes cell-level aggregate attendance/status figures; person-level activity is exposed only through the separately permissioned first-timer detail flow and is capped at the first four submitted post-assignment meetings
-- Retention tests cover the rolling threshold exactly: retained once any four consecutive meetings contain at least two presences, not retained before a qualifying window exists, and a fresh calculation after reassignment
+- Retention reporting tests consume the persisted assignment milestone and cover the rolling threshold exactly: retained once any four consecutive meetings contain at least two presences, not retained before a qualifying window exists, permanently retained once achieved, and a fresh state after reassignment
 - Response time acceptable for expected data volume (a few thousand records) — no N+1 query issues (verify with Django Debug Toolbar or `assertNumQueries` in tests)
 
 **Gate:** ✅ Required before frontend chunk 5.1.

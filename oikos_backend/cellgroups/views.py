@@ -41,6 +41,7 @@ from .serializers import (
     BasicCellGroupSerializer,
     BulkTransferMembersSerializer,
     CellGroupSerializer,
+    CellMemberActivitySerializer,
     CellMemberSerializer,
     CareCheckInSerializer,
     CreateCareCheckInSerializer,
@@ -61,6 +62,7 @@ from .services import (
     assign_first_timer_to_cell,
     attendance_snapshot,
     change_member_status_manually,
+    cell_member_activity,
     create_care_check_in,
     create_cell_group,
     create_existing_cell_member,
@@ -382,6 +384,23 @@ class CellMemberStatusView(APIView):
         except DjangoValidationError as error:
             raise_api_validation(error)
         return Response(CellMemberSerializer(member).data)
+
+
+class CellMemberActivityView(APIView):
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request, member_id):
+        member = get_object_or_404(CellMember, pk=member_id)
+        permission = CanAccessMemberCare()
+        if not permission.has_object_permission(request, self, member):
+            self.permission_denied(request, message=permission.message)
+        activity = cell_member_activity(member=member)
+        return Response(
+            CellMemberActivitySerializer(
+                activity,
+                context={"request": request},
+            ).data
+        )
 
 
 class CellMemberCareCheckInListCreateView(APIView):

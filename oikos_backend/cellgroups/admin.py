@@ -14,6 +14,17 @@ from .models import (
 )
 
 
+class ReadOnlyAuditAdminMixin:
+    def has_add_permission(self, request):
+        return False
+
+    def has_change_permission(self, request, obj=None):
+        return False
+
+    def has_delete_permission(self, request, obj=None):
+        return False
+
+
 @admin.register(CellGroup)
 class CellGroupAdmin(admin.ModelAdmin):
     list_display = (
@@ -35,7 +46,7 @@ class CellGroupAdmin(admin.ModelAdmin):
 
 
 @admin.register(CellMember)
-class CellMemberAdmin(admin.ModelAdmin):
+class CellMemberAdmin(ReadOnlyAuditAdminMixin, admin.ModelAdmin):
     list_display = (
         "name",
         "source",
@@ -53,22 +64,23 @@ class CellMemberAdmin(admin.ModelAdmin):
 
 
 @admin.register(CellMembership)
-class CellMembershipAdmin(admin.ModelAdmin):
+class CellMembershipAdmin(ReadOnlyAuditAdminMixin, admin.ModelAdmin):
     list_display = (
         "member",
         "cell_group",
         "started_at",
         "ended_at",
         "ended_reason",
+        "retained_at",
     )
     list_filter = ("ended_reason", "cell_group")
     search_fields = ("member__name", "member__phone", "cell_group__name")
     autocomplete_fields = ("member", "cell_group", "ended_by")
-    readonly_fields = ("created_at",)
+    readonly_fields = ("retained_at", "created_at")
 
 
 @admin.register(AttendanceSubmission)
-class AttendanceSubmissionAdmin(admin.ModelAdmin):
+class AttendanceSubmissionAdmin(ReadOnlyAuditAdminMixin, admin.ModelAdmin):
     list_display = (
         "cell_group",
         "meeting_date",
@@ -88,7 +100,7 @@ class AttendanceSubmissionAdmin(admin.ModelAdmin):
 
 
 @admin.register(AttendanceRecord)
-class AttendanceRecordAdmin(admin.ModelAdmin):
+class AttendanceRecordAdmin(ReadOnlyAuditAdminMixin, admin.ModelAdmin):
     list_display = (
         "member_name",
         "cell_group_name",

@@ -286,6 +286,8 @@ Companion checklist for [Oikos_MVP_Build_Plan.md](./Oikos_MVP_Build_Plan.md). Th
   - [x] Implement retrieval by cell and meeting date with missing submissions distinct from explicit absences.
   - [x] Update existing records instead of creating duplicates.
   - [x] Enforce church-wide Admin/Coordinator access and submission permissions across all cells personally led or supervised by a Cell/Area Leader.
+  - [x] Persist permanent rolling four-meeting retention achievement per first-timer assignment and restart it on transfer.
+  - [x] Keep member, membership, and attendance records audit-only in Django Admin so Phase 4 invariants cannot be bypassed.
 
 - [x] **Backend 4.2 — At-Risk/Critical status engine**
   - [x] Compute Active, At-Risk, and Critical from explicit submitted records.
@@ -302,8 +304,9 @@ Companion checklist for [Oikos_MVP_Build_Plan.md](./Oikos_MVP_Build_Plan.md). Th
   - [x] Reject future check-in dates.
   - [x] Snapshot member status when each check-in is logged.
   - [x] Enforce cell-scoped read/write permissions.
+  - [x] Provide a scoped general member activity endpoint combining profile, retention, attendance, transitions, and non-deleted welfare history.
   - [x] Implement read-only first-timer cell activity access.
-  - [x] Cap Membership Lead activity data and its reported status at the first four submitted post-assignment meetings without exposing the wider roster.
+  - [x] Cap Membership Lead activity data and its reported status at the first four submitted post-assignment meetings, excluding post-cutoff created/edited welfare data without exposing the wider roster.
 
 - [x] **Backend 4.4 — Status-change alerts**
   - [x] Implement user-scoped notifications, unread count, and idempotent mark-as-read behavior.
@@ -311,7 +314,10 @@ Companion checklist for [Oikos_MVP_Build_Plan.md](./Oikos_MVP_Build_Plan.md). Th
   - [x] Notify each unique active Cell Leader, Area Leader, Coordinator, and Admin once; deduplicate a user who holds both cell and area responsibility.
   - [x] Prevent duplicate alerts during unchanged recomputations while allowing fresh alerts for genuine later transitions.
   - [x] Verify unrelated and inactive leaders receive no alert.
+  - [x] Route alerts to current responsible leadership when historical attendance is submitted or corrected after transfer.
   - [x] Keep attendance, status transitions, and in-app notifications committed when email fails, with a retryable outbox entry and management command.
+  - [x] Treat rendering/template failures as retryable outbox failures.
+  - [x] Verify the absence-to-alert-to-check-in flow end to end through the APIs.
 
 ### Frontend
 
@@ -350,7 +356,7 @@ Companion checklist for [Oikos_MVP_Build_Plan.md](./Oikos_MVP_Build_Plan.md). Th
   - [ ] Implement the single summary endpoint and all defined metrics.
   - [ ] Calculate overdue follow-ups using the 7-day rule.
   - [ ] Calculate attendance, status, status-transition, and check-in metrics.
-  - [ ] Classify first-timer retention from the rolling 50%-of-four-meetings rule within the current assignment epoch.
+  - [ ] Aggregate first-timer retention from the persisted rolling 50%-of-four-meetings milestone on the current assignment epoch.
   - [ ] Enforce Coordinator/Admin, Area Leader, and Membership Lead response scopes server-side.
   - [ ] Verify figures against seeded data and eliminate N+1 queries.
 

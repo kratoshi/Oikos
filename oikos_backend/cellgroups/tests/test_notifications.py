@@ -32,6 +32,7 @@ from cellgroups.services import (
     create_existing_cell_member,
     send_notification_email,
     submit_cell_attendance,
+    transfer_members_to_cell,
 )
 
 
@@ -251,6 +252,51 @@ class NotificationModelAndServiceTests(NotificationTestMixin, TestCase):
             ],
         )
 
+    def test_historical_attendance_after_transfer_notifies_current_leaders(self):
+        start_date = timezone.localdate() - timedelta(days=10)
+        self.submit_states(
+            group=self.group,
+            member=self.member,
+            states=[False, False],
+            start_date=start_date,
+        )
+        new_group = self.create_group(
+            name="New Responsibility Cell",
+            leader=self.other_cell_leader,
+            area_leader=self.other_area_leader,
+        )
+        transfer_members_to_cell(
+            members=[self.member],
+            target_cell=new_group,
+            transferred_by=self.admin_user,
+        )
+
+        submit_cell_attendance(
+            cell_group=self.group,
+            meeting_date=start_date + timedelta(days=2),
+            present_member_ids=[],
+            submitted_by=self.admin_user,
+        )
+
+        self.member.refresh_from_db()
+        self.assertEqual(self.member.status, CellMemberStatus.AT_RISK)
+        self.assertEqual(
+            set(Notification.objects.values_list("cell_group_id", flat=True)),
+            {new_group.pk},
+        )
+        recipient_ids = set(
+            Notification.objects.values_list("recipient_id", flat=True)
+        )
+        self.assertIn(self.other_cell_leader.pk, recipient_ids)
+        self.assertIn(self.other_area_leader.pk, recipient_ids)
+        self.assertNotIn(self.cell_leader.pk, recipient_ids)
+        self.assertNotIn(self.area_leader.pk, recipient_ids)
+        transition = Notification.objects.first().status_transition
+        self.assertEqual(
+            transition.attendance_submission.cell_group,
+            self.group,
+        )
+
     def test_notification_persistence_failure_rolls_back_threshold_submission(self):
         start_date = timezone.localdate() - timedelta(days=5)
         self.submit_states(
@@ -355,6 +401,24 @@ class NotificationModelAndServiceTests(NotificationTestMixin, TestCase):
         sent_email.refresh_from_db()
         mocked_send.assert_not_called()
         self.assertEqual(sent_email.attempt_count, original_attempt_count)
+
+    def test_email_rendering_failure_is_recorded_for_retry(self):
+        self.submit_states(
+            group=self.group,
+            member=self.member,
+            states=[False, False, False],
+        )
+        notification_email = NotificationEmail.objects.first()
+
+        with patch(
+            "cellgroups.services.render_to_string",
+            side_effect=RuntimeError("template unavailable"),
+        ):
+            result = send_notification_email(notification_email.pk)
+
+        self.assertEqual(result.status, NotificationEmailStatus.FAILED)
+        self.assertEqual(result.attempt_count, 1)
+        self.assertIn("template unavailable", result.last_error)
 
     def test_retry_command_rejects_non_positive_limit(self):
         with self.assertRaisesMessage(
@@ -491,3 +555,79 @@ class NotificationAPITests(NotificationTestMixin, APITestCase):
             self.client.get(self.list_url).status_code,
             status.HTTP_401_UNAUTHORIZED,
         )
+
+
+class PhaseFourFullLoopAPITests(NotificationTestMixin, APITestCase):
+    def setUp(self):
+        self.group = self.create_group(name="Full Loop Cell")
+        self.member = self.create_member(self.group, name="Full Loop Member")
+        self.attendance_url = reverse(
+            "cellgroups:attendance",
+            args=[self.group.pk],
+        )
+        self.notification_url = reverse("notifications:list")
+        self.check_in_url = reverse(
+            "cellmembers:checkins",
+            args=[self.member.pk],
+        )
+        self.activity_url = reverse(
+            "cellmembers:activity",
+            args=[self.member.pk],
+        )
+
+    def test_absence_to_alert_to_welfare_checkin_full_api_loop(self):
+        self.client.force_authenticate(self.cell_leader)
+        start_date = timezone.localdate() - timedelta(days=5)
+        last_attendance = None
+        for offset in range(3):
+            last_attendance = self.client.post(
+                self.attendance_url,
+                {
+                    "meeting_date": (
+                        start_date + timedelta(days=offset)
+                    ).isoformat(),
+                    "present_member_ids": [],
+                },
+                format="json",
+            )
+            self.assertIn(
+                last_attendance.status_code,
+                {status.HTTP_200_OK, status.HTTP_201_CREATED},
+            )
+
+        self.assertEqual(
+            last_attendance.data["records"][0]["member_status"],
+            CellMemberStatus.AT_RISK,
+        )
+        inbox = self.client.get(self.notification_url)
+        self.assertEqual(inbox.status_code, status.HTTP_200_OK)
+        matching = [
+            item
+            for item in inbox.data["notifications"]
+            if item["cell_member"]["id"] == self.member.pk
+        ]
+        self.assertEqual(len(matching), 1)
+
+        marked = self.client.patch(
+            reverse("notifications:detail", args=[matching[0]["id"]]),
+            {"is_read": True},
+            format="json",
+        )
+        self.assertEqual(marked.status_code, status.HTTP_200_OK)
+        self.assertTrue(marked.data["is_read"])
+
+        check_in = self.client.post(
+            self.check_in_url,
+            {
+                "check_in_date": timezone.localdate().isoformat(),
+                "notes": "Leader followed up after the attendance alert.",
+            },
+            format="json",
+        )
+        self.assertEqual(check_in.status_code, status.HTTP_201_CREATED)
+
+        activity = self.client.get(self.activity_url)
+        self.assertEqual(activity.status_code, status.HTTP_200_OK)
+        self.assertEqual(activity.data["current_status"], CellMemberStatus.AT_RISK)
+        self.assertEqual(len(activity.data["attendance"]), 3)
+        self.assertEqual(activity.data["check_ins"][0]["id"], check_in.data["id"])

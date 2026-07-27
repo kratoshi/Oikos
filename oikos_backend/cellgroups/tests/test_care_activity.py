@@ -225,6 +225,32 @@ class CareCheckInModelAndServiceTests(CareActivityTestMixin, TestCase):
             CellMemberStatus.AT_RISK,
         )
 
+    def test_edit_rejects_date_after_original_membership_ended(self):
+        check_in = create_care_check_in(
+            member=self.member,
+            checked_in_by=self.users[UserRole.COORDINATOR],
+            check_in_date=timezone.localdate() - timedelta(days=3),
+            notes="Care before transfer",
+        )
+        new_group = self.create_group(
+            name="New Cell",
+            leader=self.other_cell_leader,
+            area_leader=self.other_area_leader,
+        )
+        self.transfer_member(
+            self.member,
+            new_group,
+            timezone.now() - timedelta(days=1),
+        )
+
+        with self.assertRaises(ValidationError) as error:
+            update_care_check_in(
+                check_in=check_in,
+                check_in_date=timezone.localdate(),
+            )
+
+        self.assertIn("check_in_date", error.exception.message_dict)
+
     def test_soft_deletion_is_audited_and_idempotent(self):
         check_in = create_care_check_in(
             member=self.member,
@@ -483,6 +509,36 @@ class CareCheckInAPITests(CareActivityTestMixin, APITestCase):
         )
         self.assertEqual(new_check_in.status_code, status.HTTP_201_CREATED)
 
+    def test_global_creator_cannot_move_old_checkin_past_membership_end(self):
+        created = self.create_via_api(
+            user=self.users[UserRole.COORDINATOR],
+            check_in_date=timezone.localdate() - timedelta(days=3),
+        )
+        detail_url = reverse(
+            "cellmembers:checkin-detail",
+            args=[self.member.pk, created.data["id"]],
+        )
+        new_group = self.create_group(
+            name="New Cell",
+            leader=self.other_cell_leader,
+            area_leader=self.other_area_leader,
+        )
+        self.transfer_member(
+            self.member,
+            new_group,
+            timezone.now() - timedelta(days=1),
+        )
+        self.client.force_authenticate(self.users[UserRole.COORDINATOR])
+
+        response = self.client.patch(
+            detail_url,
+            {"check_in_date": timezone.localdate().isoformat()},
+            format="json",
+        )
+
+        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertIn("check_in_date", response.data)
+
     def test_validation_rejects_future_empty_and_undeclared_updates(self):
         future = self.create_via_api(
             check_in_date=timezone.localdate() + timedelta(days=1)
@@ -643,6 +699,40 @@ class FirstTimerCellActivityAPITests(CareActivityTestMixin, APITestCase):
         self.assertEqual(len(response.data["attendance"]), 3)
         self.assertEqual(response.data["check_ins"][0]["id"], check_in.pk)
 
+    def test_membership_lead_does_not_see_checkins_created_or_edited_after_cutoff(self):
+        self.submit(1)
+        early_check_in = create_care_check_in(
+            member=self.member,
+            checked_in_by=self.users[UserRole.CELL_LEADER],
+            check_in_date=self.start_date + timedelta(days=1),
+            notes="Originally visible care",
+        )
+        self.submit(2)
+        self.submit(3)
+        self.submit(4)
+        update_care_check_in(
+            check_in=early_check_in,
+            notes="Edited after handoff",
+        )
+        late_backdated = create_care_check_in(
+            member=self.member,
+            checked_in_by=self.users[UserRole.AREA_LEADER],
+            check_in_date=self.start_date + timedelta(days=2),
+            notes="Backdated after handoff",
+        )
+        self.client.force_authenticate(self.users[UserRole.MEMBERSHIP_LEAD])
+
+        response = self.client.get(self.url)
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertEqual(response.data["check_ins"], [])
+        self.assertNotContains(response, "Edited after handoff")
+        self.assertNotContains(response, "Backdated after handoff")
+        self.assertNotIn(
+            late_backdated.pk,
+            [item["id"] for item in response.data["check_ins"]],
+        )
+
     def test_transfer_grants_new_leaders_complete_old_and_new_activity(self):
         self.submit(1, present=True)
         old_check_in = create_care_check_in(
@@ -791,3 +881,113 @@ class FirstTimerCellActivityAPITests(CareActivityTestMixin, APITestCase):
         self.assertEqual(response.data["member"]["id"], self.member.pk)
         self.assertNotContains(response, "Private Other Member")
         self.assertNotContains(response, "Deleted private care")
+
+
+class CellMemberActivityAPITests(CareActivityTestMixin, APITestCase):
+    def setUp(self):
+        self.group = self.create_group()
+        self.start_date = timezone.localdate() - timedelta(days=8)
+        self.member = self.create_member(
+            self.group,
+            start_date=self.start_date,
+        )
+        self.url = reverse("cellmembers:activity", args=[self.member.pk])
+
+    def test_current_leaders_receive_combined_transfer_aware_history(self):
+        submit_cell_attendance(
+            cell_group=self.group,
+            meeting_date=self.start_date + timedelta(days=1),
+            present_member_ids=[self.member.pk],
+            submitted_by=self.users[UserRole.CELL_LEADER],
+        )
+        old_check_in = create_care_check_in(
+            member=self.member,
+            checked_in_by=self.users[UserRole.CELL_LEADER],
+            check_in_date=self.start_date + timedelta(days=1),
+            notes="Old cell care",
+        )
+        new_group = self.create_group(
+            name="New Cell",
+            leader=self.other_cell_leader,
+            area_leader=self.other_area_leader,
+        )
+        transferred_at = self.meeting_at(
+            self.group,
+            self.start_date + timedelta(days=2),
+        ) - timedelta(hours=1)
+        self.transfer_member(self.member, new_group, transferred_at)
+        submit_cell_attendance(
+            cell_group=new_group,
+            meeting_date=self.start_date + timedelta(days=2),
+            present_member_ids=[],
+            submitted_by=self.other_cell_leader,
+        )
+        new_check_in = create_care_check_in(
+            member=self.member,
+            checked_in_by=self.other_cell_leader,
+            check_in_date=self.start_date + timedelta(days=2),
+            notes="New cell care",
+        )
+
+        self.client.force_authenticate(self.other_cell_leader)
+        response = self.client.get(self.url)
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertEqual(response.data["member"]["id"], self.member.pk)
+        self.assertEqual(
+            response.data["current_membership"]["cell_group"]["id"],
+            new_group.pk,
+        )
+        self.assertEqual(len(response.data["attendance"]), 2)
+        self.assertEqual(
+            {item["id"] for item in response.data["check_ins"]},
+            {old_check_in.pk, new_check_in.pk},
+        )
+        self.assertEqual(
+            {
+                item["cell_group"]["id"]
+                for item in response.data["attendance"]
+            },
+            {self.group.pk, new_group.pk},
+        )
+
+        self.client.force_authenticate(self.users[UserRole.CELL_LEADER])
+        self.assertEqual(
+            self.client.get(self.url).status_code,
+            status.HTTP_403_FORBIDDEN,
+        )
+
+    def test_global_ministry_roles_can_access_but_pipeline_roles_cannot(self):
+        for role in (UserRole.ADMIN, UserRole.COORDINATOR):
+            with self.subTest(allowed_role=role):
+                self.client.force_authenticate(self.users[role])
+                self.assertEqual(
+                    self.client.get(self.url).status_code,
+                    status.HTTP_200_OK,
+                )
+
+        for role in (UserRole.MEMBERSHIP_LEAD, UserRole.CALL_CENTRE_MEMBER):
+            with self.subTest(forbidden_role=role):
+                self.client.force_authenticate(self.users[role])
+                self.assertEqual(
+                    self.client.get(self.url).status_code,
+                    status.HTTP_403_FORBIDDEN,
+                )
+
+    def test_deleted_checkins_are_not_returned(self):
+        deleted = create_care_check_in(
+            member=self.member,
+            checked_in_by=self.users[UserRole.ADMIN],
+            check_in_date=timezone.localdate(),
+            notes="Deleted care",
+        )
+        soft_delete_care_check_in(
+            check_in=deleted,
+            deleted_by=self.users[UserRole.ADMIN],
+        )
+        self.client.force_authenticate(self.users[UserRole.ADMIN])
+
+        response = self.client.get(self.url)
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertEqual(response.data["check_ins"], [])

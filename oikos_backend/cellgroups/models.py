@@ -279,6 +279,7 @@ class CellMembership(models.Model):
         on_delete=models.SET_NULL,
         related_name="ended_cell_memberships",
     )
+    retained_at = models.DateTimeField(null=True, blank=True, editable=False)
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
@@ -337,6 +338,10 @@ class CellMembership(models.Model):
     @property
     def retention_started_at(self):
         return self.started_at
+
+    @property
+    def is_retained(self):
+        return self.retained_at is not None
 
     def __str__(self) -> str:
         return f"{self.member} — {self.cell_group}"
@@ -616,6 +621,14 @@ class CareCheckIn(models.Model):
                 errors["check_in_date"] = (
                     "Check-in date cannot be before this Cell Membership began."
                 )
+            if self.membership.ended_at is not None:
+                membership_end_date = timezone.localtime(
+                    self.membership.ended_at
+                ).date()
+                if self.check_in_date > membership_end_date:
+                    errors["check_in_date"] = (
+                        "Check-in date cannot be after this Cell Membership ended."
+                    )
         if (self.deleted_at is None) != (self.deleted_by_id is None):
             errors["deleted_at"] = (
                 "Deletion time and deleting Admin must be recorded together."
@@ -718,14 +731,6 @@ class Notification(models.Model):
             if self.cell_member_id != transition.member_id:
                 errors["cell_member"] = (
                     "Notification member must match the status transition."
-                )
-            if (
-                transition.attendance_submission_id is None
-                or self.cell_group_id
-                != transition.attendance_submission.cell_group_id
-            ):
-                errors["cell_group"] = (
-                    "Notification cell must match the attendance transition."
                 )
         if self.is_read != (self.read_at is not None):
             errors["read_at"] = (

@@ -16,6 +16,7 @@ from cellgroups.access import can_view_first_timer_cell_activity
 from cellgroups.models import (
     AttendanceRecord,
     AttendanceSubmission,
+    CellMember,
     CellMembership,
     CellMemberStatus,
     MeetingDay,
@@ -531,8 +532,18 @@ class AttendanceModelAndServiceTests(AttendanceTestMixin, TestCase):
         )
 
     def test_attendance_models_are_registered_in_admin(self):
-        self.assertIn(AttendanceSubmission, admin.site._registry)
-        self.assertIn(AttendanceRecord, admin.site._registry)
+        for model in (
+            CellMember,
+            CellMembership,
+            AttendanceSubmission,
+            AttendanceRecord,
+        ):
+            with self.subTest(model=model.__name__):
+                self.assertIn(model, admin.site._registry)
+                model_admin = admin.site._registry[model]
+                self.assertFalse(model_admin.has_add_permission(request=None))
+                self.assertFalse(model_admin.has_change_permission(request=None))
+                self.assertFalse(model_admin.has_delete_permission(request=None))
 
 
 class FirstTimerCellActivityAccessTests(AttendanceTestMixin, TestCase):

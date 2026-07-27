@@ -171,6 +171,8 @@ class CellMembershipSummarySerializer(serializers.ModelSerializer):
             "cell_group",
             "started_at",
             "retention_started_at",
+            "is_retained",
+            "retained_at",
         )
         read_only_fields = fields
 
@@ -446,6 +448,8 @@ class FirstTimerCellActivitySerializer(serializers.Serializer):
     member = CellActivityMemberSerializer(read_only=True)
     current_cell = serializers.SerializerMethodField()
     current_status = serializers.CharField(read_only=True, allow_null=True)
+    is_retained = serializers.BooleanField(read_only=True)
+    retained_at = serializers.DateTimeField(read_only=True, allow_null=True)
     limited_to_first_four_meetings = serializers.BooleanField(read_only=True)
     window_closed = serializers.BooleanField(read_only=True)
     attendance = CellActivityAttendanceSerializer(
@@ -468,6 +472,28 @@ class FirstTimerCellActivitySerializer(serializers.Serializer):
         if membership is None:
             return None
         return BasicCellGroupSerializer(membership.cell_group).data
+
+
+class CellMemberActivitySerializer(serializers.Serializer):
+    member = CellActivityMemberSerializer(read_only=True)
+    current_membership = CellMembershipSummarySerializer(read_only=True)
+    current_status = serializers.CharField(read_only=True)
+    is_retained = serializers.BooleanField(read_only=True)
+    retained_at = serializers.DateTimeField(read_only=True, allow_null=True)
+    attendance = CellActivityAttendanceSerializer(
+        source="attendance_records",
+        many=True,
+        read_only=True,
+    )
+    status_transitions = CellActivityStatusTransitionSerializer(
+        many=True,
+        read_only=True,
+    )
+    check_ins = CareCheckInSerializer(
+        source="care_check_ins",
+        many=True,
+        read_only=True,
+    )
 
 
 class NotificationMemberSerializer(serializers.ModelSerializer):
